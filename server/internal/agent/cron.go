@@ -280,7 +280,7 @@ var errUnattended = fmt.Errorf("%w: this is an unattended run (a cron job or web
 // approveUnattended handles a prompt in an unattended run: refused at once
 // (ask: deny), or held until answered or the timeout (ask: wait). handled
 // is false when the session isn't running unattended.
-func (s *session) approveUnattended(ctx context.Context, toolCallID string, a tools.Approval) (ok, handled bool, err error) {
+func (s *session) approveUnattended(ctx context.Context, call callRef, a tools.Approval) (ok, handled bool, err error) {
 	s.mu.Lock()
 	u := s.unattended
 	s.mu.Unlock()
@@ -300,16 +300,14 @@ func (s *session) approveUnattended(ctx context.Context, toolCallID string, a to
 	}
 	if !u.wait {
 		promptID := newID("prm")
-		if _, err := s.append(&flitv1.Event{Payload: &flitv1.Event_PromptRequested{PromptRequested: &flitv1.PromptRequested{
-			PromptId: promptID, ToolCallId: toolCallID, Title: a.Title, Detail: a.Detail, SafetyReason: a.Reason,
-		}}}); err != nil {
+		if _, err := s.append(promptRequested(promptID, call, a, nil)); err != nil {
 			return false, true, err
 		}
 		return false, true, refuse(promptID, "unattended run (ask: deny): nobody can approve it")
 	}
 	waitCtx, cancel := context.WithTimeoutCause(ctx, u.timeout, errAskTimeout)
 	defer cancel()
-	ok, _, err = s.approveWith(waitCtx, toolCallID, a, fmt.Sprintf("unattended run (ask: wait): no answer within %s", u.timeout))
+	ok, _, err = s.approveWith(waitCtx, call, a, fmt.Sprintf("unattended run (ask: wait): no answer within %s", u.timeout))
 	if err == nil && ok {
 		return true, true, nil
 	}

@@ -121,6 +121,9 @@ type permissionCheck struct {
 	Provider    string `json:"provider"`
 	Model       string `json:"model"`
 	ModelCallID string `json:"model_call_id"`
+	// SubagentToolCallID is set when a subagent's command was checked:
+	// the agent tool call running it (ToolCallID is the subagent's own).
+	SubagentToolCallID string `json:"subagent_tool_call_id,omitempty"`
 }
 
 type sessionRecord struct {
@@ -398,17 +401,24 @@ func branchKind(k flitv1.BranchKind) string {
 func permissionChecks(ctx context.Context, st *store.Store, sessions []string) (map[string][]permissionCheck, error) {
 	out := map[string][]permissionCheck{}
 	for _, id := range sessions {
-		evs, err := st.EventsOfKinds(ctx, id, "permission_check")
+		// A subagent's checks are among its own events.
+		evs, err := st.EventsOfKinds(ctx, id, "permission_check", "subagent_event")
 		if err != nil {
 			return nil, err
 		}
 		for _, ev := range evs {
-			c := ev.GetPermissionCheck()
+			c, sub := ev.GetPermissionCheck(), ""
+			if se := ev.GetSubagentEvent(); se != nil {
+				c, sub = se.GetEvent().GetPermissionCheck(), se.ToolCallId
+			}
+			if c == nil {
+				continue
+			}
 			verdict := strings.ToLower(strings.TrimPrefix(c.Verdict.String(), "PERMISSION_VERDICT_"))
 			k := turnKey(c.TurnId, ev.BranchId)
 			out[k] = append(out[k], permissionCheck{
 				ToolCallID: c.ToolCallId, Command: c.Command, Verdict: verdict, Reason: c.Reason,
-				Provider: c.Provider, Model: c.Model, ModelCallID: c.ModelCallId,
+				Provider: c.Provider, Model: c.Model, ModelCallID: c.ModelCallId, SubagentToolCallID: sub,
 			})
 		}
 	}

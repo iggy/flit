@@ -5726,6 +5726,7 @@ class PromptRequested extends $pb.GeneratedMessage {
     $core.String? detail,
     $core.Iterable<$core.String>? sessionPatterns,
     $core.String? safetyReason,
+    $core.String? subagentToolCallId,
   }) {
     final result = PromptRequested._();
     if (promptId != null) result.promptId = promptId;
@@ -5734,6 +5735,8 @@ class PromptRequested extends $pb.GeneratedMessage {
     if (detail != null) result.detail = detail;
     if (sessionPatterns != null) result.sessionPatterns.addAll(sessionPatterns);
     if (safetyReason != null) result.safetyReason = safetyReason;
+    if (subagentToolCallId != null)
+      result.subagentToolCallId = subagentToolCallId;
     return result;
   }
 
@@ -5756,6 +5759,7 @@ class PromptRequested extends $pb.GeneratedMessage {
     ..aOS(4, _omitFieldNames ? '' : 'detail')
     ..pPS(5, _omitFieldNames ? '' : 'sessionPatterns')
     ..aOS(6, _omitFieldNames ? '' : 'safetyReason')
+    ..aOS(7, _omitFieldNames ? '' : 'subagentToolCallId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5835,6 +5839,18 @@ class PromptRequested extends $pb.GeneratedMessage {
   $core.bool hasSafetyReason() => $_has(5);
   @$pb.TagNumber(6)
   void clearSafetyReason() => $_clearField(6);
+
+  /// When a subagent's tool call asks: the agent tool call that runs the
+  /// subagent. tool_call_id is then the subagent's own call, which is only
+  /// unique within that subagent.
+  @$pb.TagNumber(7)
+  $core.String get subagentToolCallId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set subagentToolCallId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasSubagentToolCallId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearSubagentToolCallId() => $_clearField(7);
 }
 
 class PromptResolved extends $pb.GeneratedMessage {

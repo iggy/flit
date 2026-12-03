@@ -8,6 +8,7 @@ import (
 	"time"
 
 	flitv1 "github.com/iggy/flit/server/gen/flit/v1"
+	"github.com/iggy/flit/server/internal/config"
 	"github.com/iggy/flit/server/internal/llm"
 	"github.com/iggy/flit/server/internal/llm/llmtest"
 	"google.golang.org/protobuf/proto"
@@ -263,5 +264,45 @@ func TestConcurrentSubagentPrompts(t *testing.T) {
 	slices.Sort(outs)
 	if !slices.Equal(outs, []string{"one", "two"}) {
 		t.Fatalf("subagent shell results %q", outs)
+	}
+}
+
+// A subagent's call ids are only unique within it, so its safety checks
+// go among its own events and its prompts name the agent call running it.
+func TestSubagentPromptsAndChecksAreScoped(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.Agent.Tasks = map[string]config.TaskModel{"permission": {Provider: "fake", Model: "guard"}}
+	h.llm.Push(
+		agentCall("call_0", `{"kind":"build","task":"call_0 work"}`),
+		llmtest.Response{Chunks: llmtest.ToolCalls([3]string{"call_0", "shell", `{"command":"echo hi"}`})},
+		llmtest.Response{Chunks: llmtest.Text(`{"verdict":"ask","reason":"unsure"}`)},
+		llmtest.Response{Chunks: llmtest.Text("report")},
+		llmtest.Response{Chunks: llmtest.Text("done")},
+	)
+	sess := h.create()
+	w := h.watch(sess.ID, 0)
+	if _, err := h.m.Send(context.Background(), sess.ID, "go"); err != nil {
+		t.Fatal(err)
+	}
+	req := w.waitFor("prompt", func(ev *flitv1.Event) bool { return ev.GetPromptRequested() != nil }).GetPromptRequested()
+	if req.ToolCallId != "call_0" || req.SubagentToolCallId != "call_0" {
+		t.Fatalf("prompt %v", req)
+	}
+	if err := h.m.AnswerPrompt(context.Background(), sess.ID, req.PromptId, Answer{Allow: true}); err != nil {
+		t.Fatal(err)
+	}
+	w.waitTurnEnd()
+	evs := w.snapshot()
+	if c, ok := find(evs, (*flitv1.Event).GetPermissionCheck, notNil); ok {
+		t.Fatalf("subagent's safety check logged as the agent's: %v", c)
+	}
+	var nested *flitv1.PermissionCheck
+	for _, ev := range subagentEvents(evs) {
+		if c := ev.GetPermissionCheck(); c != nil {
+			nested = c
+		}
+	}
+	if nested == nil || nested.ToolCallId != "call_0" || nested.Reason != "unsure" {
+		t.Fatalf("nested check %v\n%s", nested, dump(evs))
 	}
 }

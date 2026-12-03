@@ -416,9 +416,10 @@ func (r *subagentRun) runTool(ctx context.Context, set []tools.Tool, tc llm.Tool
 		env.Yolo = info.Yolo
 		env.SessionAllowed = r.s.sessionAllowed()
 		env.Approve = func(ctx context.Context, a tools.Approval) (bool, error) {
-			return r.s.approve(ctx, tc.ID, a)
+			return r.s.approve(ctx, callRef{id: tc.ID, subagent: r.callID}, a)
 		}
-		env.Assess = r.s.assessor(cfg, r.turnID, tc.ID)
+		// Its safety checks go in its own events, with its call ids.
+		env.Assess = r.s.assessor(cfg, r.turnID, tc.ID, r.append)
 		env.Diagnose = r.s.m.LSP.Checker(info.WorkingDir)
 	}
 	res := tools.Run(ctx, env, set, tc.Function.Name, tc.Function.Arguments)

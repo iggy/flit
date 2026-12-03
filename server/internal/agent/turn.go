@@ -565,10 +565,10 @@ func (s *session) runTool(ctx context.Context, turnID string, set []tools.Tool, 
 			}
 		},
 		Approve: func(ctx context.Context, a tools.Approval) (bool, error) {
-			return s.approve(ctx, tc.ID, a)
+			return s.approve(ctx, callRef{id: tc.ID}, a)
 		},
 		SessionAllowed: s.sessionAllowed(),
-		Assess:         s.assessor(cfg, turnID, tc.ID),
+		Assess:         s.assessor(cfg, turnID, tc.ID, s.appendFunc),
 		Diagnose:       s.m.LSP.Checker(info.WorkingDir),
 		Todo: func(items []tools.TodoItem) {
 			ev := &flitv1.TodoUpdated{}

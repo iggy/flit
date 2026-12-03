@@ -450,19 +450,32 @@ func (s *session) answer(promptID string, a Answer) error {
 // approve raises a prompt and waits for a client to answer it or for the
 // turn to be interrupted. In an unattended run (a cron job or webhook) it may refuse
 // at once or give up after a while instead (see approveUnattended).
-func (s *session) approve(ctx context.Context, toolCallID string, a tools.Approval) (bool, error) {
-	if ok, handled, err := s.approveUnattended(ctx, toolCallID, a); handled {
+func (s *session) approve(ctx context.Context, call callRef, a tools.Approval) (bool, error) {
+	if ok, handled, err := s.approveUnattended(ctx, call, a); handled {
 		return ok, err
 	}
-	ok, _, err := s.approveWith(ctx, toolCallID, a, "")
+	ok, _, err := s.approveWith(ctx, call, a, "")
 	return ok, err
+}
+
+// callRef names the tool call a prompt is for: id, and when a subagent
+// made it, subagent, the agent tool call running that subagent (a
+// subagent's call ids are only unique within it).
+type callRef struct{ id, subagent string }
+
+// promptRequested is the PromptRequested event for a prompt about call.
+func promptRequested(promptID string, call callRef, a tools.Approval, patterns []string) *flitv1.Event {
+	return &flitv1.Event{Payload: &flitv1.Event_PromptRequested{PromptRequested: &flitv1.PromptRequested{
+		PromptId: promptID, ToolCallId: call.id, SubagentToolCallId: call.subagent,
+		Title: a.Title, Detail: a.Detail, SessionPatterns: patterns, SafetyReason: a.Reason,
+	}}}
 }
 
 // approveWith raises a prompt and waits for an answer or for ctx to end.
 // When ctx ends with errAskTimeout as its cause, the prompt is resolved as
 // denied with timeoutReason and errAskTimeout is returned; otherwise an
 // ended ctx is an interrupt.
-func (s *session) approveWith(ctx context.Context, toolCallID string, a tools.Approval, timeoutReason string) (bool, string, error) {
+func (s *session) approveWith(ctx context.Context, call callRef, a tools.Approval, timeoutReason string) (bool, string, error) {
 	title, patterns := a.Title, a.SessionPatterns
 	promptID := newID("prm")
 	ch := make(chan promptAnswer, 1)
@@ -470,10 +483,7 @@ func (s *session) approveWith(ctx context.Context, toolCallID string, a tools.Ap
 	s.prompts[promptID] = pendingPrompt{ch: ch, patterns: patterns}
 	s.mu.Unlock()
 
-	if _, err := s.append(&flitv1.Event{Payload: &flitv1.Event_PromptRequested{PromptRequested: &flitv1.PromptRequested{
-		PromptId: promptID, ToolCallId: toolCallID, Title: title, Detail: a.Detail, SessionPatterns: patterns,
-		SafetyReason: a.Reason,
-	}}}); err != nil {
+	if _, err := s.append(promptRequested(promptID, call, a, patterns)); err != nil {
 		return false, promptID, err
 	}
 	if _, err := s.append(stateChanged(flitv1.TaskState_TASK_STATE_WAITING, title)); err != nil {

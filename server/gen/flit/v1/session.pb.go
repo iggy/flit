@@ -5259,9 +5259,13 @@ type PromptRequested struct {
 	SessionPatterns []string `protobuf:"bytes,5,rep,name=session_patterns,json=sessionPatterns,proto3" json:"session_patterns,omitempty"`
 	// Why the safety check (the permission task's model) wants the user to
 	// decide; empty when it didn't run.
-	SafetyReason  string `protobuf:"bytes,6,opt,name=safety_reason,json=safetyReason,proto3" json:"safety_reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SafetyReason string `protobuf:"bytes,6,opt,name=safety_reason,json=safetyReason,proto3" json:"safety_reason,omitempty"`
+	// When a subagent's tool call asks: the agent tool call that runs the
+	// subagent. tool_call_id is then the subagent's own call, which is only
+	// unique within that subagent.
+	SubagentToolCallId string `protobuf:"bytes,7,opt,name=subagent_tool_call_id,json=subagentToolCallId,proto3" json:"subagent_tool_call_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PromptRequested) Reset() {
@@ -5332,6 +5336,13 @@ func (x *PromptRequested) GetSessionPatterns() []string {
 func (x *PromptRequested) GetSafetyReason() string {
 	if x != nil {
 		return x.SafetyReason
+	}
+	return ""
+}
+
+func (x *PromptRequested) GetSubagentToolCallId() string {
+	if x != nil {
+		return x.SubagentToolCallId
 	}
 	return ""
 }
@@ -9858,7 +9869,7 @@ const file_flit_v1_session_proto_rawDesc = "" +
 	"\x06result\x18\x02 \x01(\tR\x06result\x12\x19\n" +
 	"\bis_error\x18\x03 \x01(\bR\aisError\x12\x1c\n" +
 	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x12#\n" +
-	"\romitted_bytes\x18\x05 \x01(\x03R\fomittedBytes\"\xce\x01\n" +
+	"\romitted_bytes\x18\x05 \x01(\x03R\fomittedBytes\"\x81\x02\n" +
 	"\x0fPromptRequested\x12\x1b\n" +
 	"\tprompt_id\x18\x01 \x01(\tR\bpromptId\x12 \n" +
 	"\ftool_call_id\x18\x02 \x01(\tR\n" +
@@ -9866,7 +9877,8 @@ const file_flit_v1_session_proto_rawDesc = "" +
 	"\x05title\x18\x03 \x01(\tR\x05title\x12\x16\n" +
 	"\x06detail\x18\x04 \x01(\tR\x06detail\x12)\n" +
 	"\x10session_patterns\x18\x05 \x03(\tR\x0fsessionPatterns\x12#\n" +
-	"\rsafety_reason\x18\x06 \x01(\tR\fsafetyReason\"\xbd\x01\n" +
+	"\rsafety_reason\x18\x06 \x01(\tR\fsafetyReason\x121\n" +
+	"\x15subagent_tool_call_id\x18\a \x01(\tR\x12subagentToolCallId\"\xbd\x01\n" +
 	"\x0ePromptResolved\x12\x1b\n" +
 	"\tprompt_id\x18\x01 \x01(\tR\bpromptId\x123\n" +
 	"\bdecision\x18\x02 \x01(\x0e2\x17.flit.v1.PromptDecisionR\bdecision\x12\x16\n" +
