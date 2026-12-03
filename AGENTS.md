@@ -27,7 +27,7 @@ go run ./cmd/flit serve           # first run writes config + token, prints the 
 go run ./cmd/flit token           # print the token again
 ```
 
-Note: `gofmt` has been superseded by `go fmt`
+Note: `gofmt` has been superseded by `go fmt`. Do not try to run `gofmt`, only run `go fmt`
 
 Release-style build (what CI does; must stay cgo-free):
 
