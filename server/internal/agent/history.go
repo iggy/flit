@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"slices"
+
 	flitv1 "github.com/iggy/flit/server/gen/flit/v1"
 	"github.com/iggy/flit/server/internal/llm"
 )
@@ -18,16 +20,23 @@ func buildMessages(events []*flitv1.Event) []llm.Message {
 	var msgs []llm.Message
 	roles := map[string]flitv1.Role{}
 	assistantAt := map[string]int{} // message id -> index in msgs
-	var pending []string            // tool call ids without a result yet
-	done := map[string]bool{}
+	// pending are the latest assistant message's tool call ids, in call
+	// order; results holds their results until the next message, so they
+	// go to the model in call order even when concurrent calls (agent)
+	// ended in another order.
+	var pending []string
+	results := map[string]string{}
 
 	flush := func() {
 		for _, id := range pending {
-			if !done[id] {
-				msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: id, Content: notRun})
+			text, ok := results[id]
+			if !ok {
+				text = notRun
 			}
+			msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: id, Content: text})
 		}
 		pending = nil
+		clear(results)
 	}
 
 	for _, ev := range events {
@@ -58,8 +67,13 @@ func buildMessages(events []*flitv1.Event) []llm.Message {
 			pending = append(pending, c.ToolCallId)
 		case *flitv1.Event_ToolCallDone:
 			d := p.ToolCallDone
-			done[d.ToolCallId] = true
-			msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: d.ToolCallId, Content: d.Result})
+			if !slices.Contains(pending, d.ToolCallId) {
+				msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: d.ToolCallId, Content: d.Result})
+				continue
+			}
+			if _, dup := results[d.ToolCallId]; !dup {
+				results[d.ToolCallId] = d.Result
+			}
 		}
 	}
 	flush()

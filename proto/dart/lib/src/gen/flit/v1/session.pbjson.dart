@@ -1844,6 +1844,13 @@ const PromptRequested$json = {
     {'1': 'detail', '3': 4, '4': 1, '5': 9, '10': 'detail'},
     {'1': 'session_patterns', '3': 5, '4': 3, '5': 9, '10': 'sessionPatterns'},
     {'1': 'safety_reason', '3': 6, '4': 1, '5': 9, '10': 'safetyReason'},
+    {
+      '1': 'subagent_tool_call_id',
+      '3': 7,
+      '4': 1,
+      '5': 9,
+      '10': 'subagentToolCallId'
+    },
   ],
 };
 
@@ -1852,7 +1859,8 @@ final $typed_data.Uint8List promptRequestedDescriptor = $convert.base64Decode(
     'Cg9Qcm9tcHRSZXF1ZXN0ZWQSGwoJcHJvbXB0X2lkGAEgASgJUghwcm9tcHRJZBIgCgx0b29sX2'
     'NhbGxfaWQYAiABKAlSCnRvb2xDYWxsSWQSFAoFdGl0bGUYAyABKAlSBXRpdGxlEhYKBmRldGFp'
     'bBgEIAEoCVIGZGV0YWlsEikKEHNlc3Npb25fcGF0dGVybnMYBSADKAlSD3Nlc3Npb25QYXR0ZX'
-    'JucxIjCg1zYWZldHlfcmVhc29uGAYgASgJUgxzYWZldHlSZWFzb24=');
+    'JucxIjCg1zYWZldHlfcmVhc29uGAYgASgJUgxzYWZldHlSZWFzb24SMQoVc3ViYWdlbnRfdG9v'
+    'bF9jYWxsX2lkGAcgASgJUhJzdWJhZ2VudFRvb2xDYWxsSWQ=');
 
 @$core.Deprecated('Use promptResolvedDescriptor instead')
 const PromptResolved$json = {

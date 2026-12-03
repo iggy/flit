@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	flitv1 "github.com/iggy/flit/server/gen/flit/v1"
@@ -332,23 +333,8 @@ func (s *session) loop(ctx context.Context, turnID string) (end, error) {
 			return endDone, nil
 		}
 
-		repeats := newRepeatCounter(cr.history)
-		for _, tc := range res.ToolCalls {
-			n := repeats.add(tc.Function.Name, tc.Function.Arguments)
-			if ctx.Err() != nil {
-				if err := s.toolDone(cfg, tc.ID, tools.Result{Text: notRun, IsError: true}, 0); err != nil {
-					return end{}, err
-				}
-				continue
-			}
-			res, err := s.runTool(ctx, turnID, set, tc)
-			if err != nil {
-				return end{}, err
-			}
-			cfg = s.m.cfg()
-			if err := s.toolDone(cfg, tc.ID, res, n); err != nil {
-				return end{}, err
-			}
+		if err := s.runTools(ctx, turnID, set, cr.history, res.ToolCalls); err != nil {
+			return end{}, err
 		}
 		if ctx.Err() != nil {
 			return endInterrupted, nil
@@ -482,15 +468,89 @@ func callEnded(msgID string, attempt int32, tr *llm.Trace, res *llm.Result, err 
 	return &flitv1.Event{Payload: &flitv1.Event_ModelCallEnded{ModelCallEnded: e}}
 }
 
+// runTools runs the tool calls of one model reply and records their
+// results. They run one after another, in order, except that consecutive
+// agent (subagent) calls run at the same time: each records its result
+// when it ends, so results may be logged out of order (buildMessages puts
+// them back in call order). The error is only for an event log that can't
+// be written.
+func (s *session) runTools(ctx context.Context, turnID string, set []tools.Tool, history []*flitv1.Event, calls []llm.ToolCall) error {
+	repeats := newRepeatCounter(history)
+	n := make([]int, len(calls))
+	for i, tc := range calls {
+		n[i] = repeats.add(tc.Function.Name, tc.Function.Arguments)
+	}
+	one := func(i int) error {
+		tc := calls[i]
+		if ctx.Err() != nil {
+			return s.toolDone(s.m.cfg(), tc.ID, tools.Result{Text: notRun, IsError: true}, 0)
+		}
+		res, err := s.runTool(ctx, turnID, set, tc)
+		if err != nil {
+			return err
+		}
+		return s.toolDone(s.m.cfg(), tc.ID, res, n[i])
+	}
+	for i := 0; i < len(calls); {
+		j := i + 1
+		if calls[i].Function.Name == tools.AgentToolName {
+			for j < len(calls) && calls[j].Function.Name == tools.AgentToolName {
+				j++
+			}
+		}
+		if j-i == 1 {
+			if err := one(i); err != nil {
+				return err
+			}
+			i = j
+			continue
+		}
+		errs := make([]error, j-i)
+		var wg sync.WaitGroup
+		for k := i; k < j; k++ {
+			wg.Go(func() { errs[k-i] = one(k) })
+		}
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			return err
+		}
+		i = j
+	}
+	return nil
+}
+
+// errOnce keeps the first error reported to it, from any goroutine.
+type errOnce struct {
+	mu  sync.Mutex
+	err error
+}
+
+func (e *errOnce) set(err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.err == nil {
+		e.err = err
+	}
+}
+
+func (e *errOnce) get() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.err
+}
+
 func (s *session) runTool(ctx context.Context, turnID string, set []tools.Tool, tc llm.ToolCall) (tools.Result, error) {
+	var liveMu sync.Mutex
 	var live int
-	var appendErr error
+	var appendErr errOnce
 	cfg, info := s.m.cfg(), s.snapshot()
 	env := &tools.Env{
 		Dir:   info.WorkingDir,
 		Shell: cfg.Shell,
 		Yolo:  info.Yolo,
 		Output: func(out string) {
+			liveMu.Lock()
+			defer liveMu.Unlock()
 			if live >= maxLiveToolOutput {
 				return
 			}
@@ -501,14 +561,14 @@ func (s *session) runTool(ctx context.Context, turnID string, set []tools.Tool, 
 			if _, err := s.append(&flitv1.Event{Payload: &flitv1.Event_ToolOutput{ToolOutput: &flitv1.ToolOutput{
 				ToolCallId: tc.ID, Text: out,
 			}}}); err != nil {
-				appendErr = err
+				appendErr.set(err)
 			}
 		},
 		Approve: func(ctx context.Context, a tools.Approval) (bool, error) {
-			return s.approve(ctx, tc.ID, a)
+			return s.approve(ctx, callRef{id: tc.ID}, a)
 		},
 		SessionAllowed: s.sessionAllowed(),
-		Assess:         s.assessor(cfg, turnID, tc.ID),
+		Assess:         s.assessor(cfg, turnID, tc.ID, s.appendFunc),
 		Diagnose:       s.m.LSP.Checker(info.WorkingDir),
 		Todo: func(items []tools.TodoItem) {
 			ev := &flitv1.TodoUpdated{}
@@ -516,12 +576,12 @@ func (s *session) runTool(ctx context.Context, turnID string, set []tools.Tool, 
 				ev.Items = append(ev.Items, &flitv1.TodoItem{Content: it.Content, Status: todoStatus(it.Status)})
 			}
 			if _, err := s.append(&flitv1.Event{Payload: &flitv1.Event_TodoUpdated{TodoUpdated: ev}}); err != nil {
-				appendErr = err
+				appendErr.set(err)
 			}
 		},
 		Status: func(text string) {
 			if _, err := s.append(&flitv1.Event{Payload: &flitv1.Event_StatusUpdated{StatusUpdated: &flitv1.StatusUpdated{Text: text}}}); err != nil {
-				appendErr = err
+				appendErr.set(err)
 			}
 		},
 		ReadDirs: s.readDirs(),
@@ -531,16 +591,16 @@ func (s *session) runTool(ctx context.Context, turnID string, set []tools.Tool, 
 		Subagent: func(ctx context.Context, raw json.RawMessage) tools.Result {
 			res, err := s.runSubagent(ctx, turnID, tc.ID, raw)
 			if err != nil {
-				appendErr = err
+				appendErr.set(err)
 			}
 			return res
 		},
 	}
-	s.setTool(&liveTool{id: tc.ID, name: tc.Function.Name, start: time.Now()})
+	removeTool := s.addTool(&liveTool{id: tc.ID, name: tc.Function.Name, start: time.Now()})
 	res := tools.Run(ctx, env, set, tc.Function.Name, tc.Function.Arguments)
-	s.setTool(nil)
-	if appendErr != nil && !errors.Is(appendErr, errInterrupted) {
-		return res, appendErr
+	removeTool()
+	if err := appendErr.get(); err != nil && !errors.Is(err, errInterrupted) {
+		return res, err
 	}
 	return res, nil
 }

@@ -17,7 +17,7 @@ func isLimitWait(ev *flitv1.Event) bool {
 // says so in its log, and is sent only once the first one's ends.
 func TestConcurrencyLimitAcrossSessions(t *testing.T) {
 	h := newHarness(t)
-	h.cfg.Providers[0].Concurrency = 1
+	h.cfg.Providers[0].Concurrency = new(1)
 	started, release := make(chan struct{}), make(chan struct{})
 	h.llm.Push(
 		llmtest.Response{Chunks: llmtest.Text("first"), Started: started, Release: release},
@@ -155,4 +155,55 @@ func (h *harness) hold(t *testing.T, provider, model string) func() {
 		t.Fatal(err)
 	}
 	return release
+}
+
+// A llama.cpp provider with no concurrency set is limited to the model's
+// slot count; an explicit setting, even 0, wins.
+func TestLlamaCppSlotCountIsDefaultLimit(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		concurrency *int
+		wantWait    bool
+	}{
+		{"default", nil, true},
+		{"explicit 0 lifts it", new(0), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := llamaHarness(t, 1)
+			h.cfg.LlamaCpp.KVCache = new(false)
+			h.cfg.Providers[0].Concurrency = c.concurrency
+			started1, started2 := make(chan struct{}), make(chan struct{})
+			release := make(chan struct{})
+			h.llm.Push(
+				llmtest.Response{Chunks: llmtest.Text("first"), Started: started1, Release: release},
+				llmtest.Response{Chunks: llmtest.Text("second"), Started: started2},
+			)
+			a, b := h.create(), h.create()
+			wa, wb := h.watch(a.ID, 0), h.watch(b.ID, 0)
+			if _, err := h.m.Send(context.Background(), a.ID, "go"); err != nil {
+				t.Fatal(err)
+			}
+			waitClosed(t, started1, "the first call")
+			if _, err := h.m.Send(context.Background(), b.ID, "go too"); err != nil {
+				t.Fatal(err)
+			}
+			if c.wantWait {
+				waiting := wb.waitFor("a concurrency wait", isLimitWait).GetModelCallWaiting()
+				if waiting.TotalSlots != 1 {
+					t.Fatalf("waiting = %v", waiting)
+				}
+				if got := h.m.modelLimit("fake", "test-model"); got != 1 {
+					t.Fatalf("modelLimit = %d, want 1", got)
+				}
+			} else {
+				waitClosed(t, started2, "the second call, sent alongside the first")
+			}
+			close(release)
+			for _, w := range []*watcher{wa, wb} {
+				if end := w.waitTurnEnd().GetTaskStateChanged(); end.State != flitv1.TaskState_TASK_STATE_DONE {
+					t.Fatalf("turn ended %v\n%s", end, dump(w.snapshot()))
+				}
+			}
+		})
+	}
 }

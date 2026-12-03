@@ -703,6 +703,10 @@ message PromptRequested {
   // Why the safety check (the permission task's model) wants the user to
   // decide; empty when it didn't run.
   string safety_reason = 6;
+  // When a subagent's tool call asks: the agent tool call that runs the
+  // subagent. tool_call_id is then the subagent's own call, which is only
+  // unique within that subagent.
+  string subagent_tool_call_id = 7;
 }
 
 message PromptResolved {

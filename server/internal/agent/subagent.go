@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	flitv1 "github.com/iggy/flit/server/gen/flit/v1"
 	"github.com/iggy/flit/server/internal/config"
@@ -388,8 +389,9 @@ func messageDoneEvent(msgID, text, reasoning, finish string) *flitv1.Event {
 // commands go through the session's rules, safety check and prompts, which
 // name the subagent's tool call; an explore subagent has no way to ask.
 func (r *subagentRun) runTool(ctx context.Context, set []tools.Tool, tc llm.ToolCall) (tools.Result, error) {
+	var liveMu sync.Mutex
 	var live int
-	var appendErr error
+	var appendErr errOnce
 	cfg, info := r.s.m.cfg(), r.s.snapshot()
 	env := &tools.Env{
 		Dir:      info.WorkingDir,
@@ -397,6 +399,8 @@ func (r *subagentRun) runTool(ctx context.Context, set []tools.Tool, tc llm.Tool
 		ReadDirs: r.s.readDirs(),
 		Files:    r.files,
 		Output: func(out string) {
+			liveMu.Lock()
+			defer liveMu.Unlock()
 			if live >= maxLiveToolOutput {
 				return
 			}
@@ -404,7 +408,7 @@ func (r *subagentRun) runTool(ctx context.Context, set []tools.Tool, tc llm.Tool
 			if err := r.append(&flitv1.Event{Payload: &flitv1.Event_ToolOutput{ToolOutput: &flitv1.ToolOutput{
 				ToolCallId: tc.ID, Text: out,
 			}}}); err != nil {
-				appendErr = err
+				appendErr.set(err)
 			}
 		},
 	}
@@ -412,14 +416,15 @@ func (r *subagentRun) runTool(ctx context.Context, set []tools.Tool, tc llm.Tool
 		env.Yolo = info.Yolo
 		env.SessionAllowed = r.s.sessionAllowed()
 		env.Approve = func(ctx context.Context, a tools.Approval) (bool, error) {
-			return r.s.approve(ctx, tc.ID, a)
+			return r.s.approve(ctx, callRef{id: tc.ID, subagent: r.callID}, a)
 		}
-		env.Assess = r.s.assessor(cfg, r.turnID, tc.ID)
+		// Its safety checks go in its own events, with its call ids.
+		env.Assess = r.s.assessor(cfg, r.turnID, tc.ID, r.append)
 		env.Diagnose = r.s.m.LSP.Checker(info.WorkingDir)
 	}
 	res := tools.Run(ctx, env, set, tc.Function.Name, tc.Function.Arguments)
-	if appendErr != nil && !errors.Is(appendErr, errInterrupted) {
-		return res, appendErr
+	if err := appendErr.get(); err != nil && !errors.Is(err, errInterrupted) {
+		return res, err
 	}
 	return res, nil
 }

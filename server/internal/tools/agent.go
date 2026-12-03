@@ -16,7 +16,9 @@ var agentTool = Tool{
 	Description: "Hand a self-contained task to a subagent that starts with an empty context; you get back only its final report. " +
 		"kind explore: read-only (read, grep, list, git, web, read-only shell), never asks the user; use it to search or study code " +
 		"without filling your own context. kind build: may change files and run commands, under the same approval rules as you. " +
-		"The subagent sees nothing of this conversation, so say everything it needs in task.",
+		"The subagent sees nothing of this conversation, so say everything it needs in task. " +
+		"Several agent calls in one reply run at the same time, so split independent work into separate calls in the same reply; " +
+		"don't run build subagents in parallel on the same files.",
 	Schema: `{"type":"object","properties":{
 "kind":{"type":"string","enum":["explore","build"]},
 "task":{"type":"string","description":"What to do or find out, and what to report back"},

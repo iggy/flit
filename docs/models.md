@@ -77,8 +77,12 @@ your region may still need access granted to your account.
 at once, counted across all sessions, subagents, compaction, safety checks and
 learning; calls over the limit wait their turn (the app shows "Waiting for a
 turn on this model"), and stopping the turn stops the wait. A model under
-`models:` can set its own, which wins; unset or 0 means no limit. Changes
-apply live to the next call, without stopping calls already running.
+`models:` can set its own, which wins; 0 means no limit. Unset, a llama.cpp
+server's models are limited to their slot count (from `GET /slots`, checked
+every few minutes; each router model is its own instance with its own slots),
+and other providers' models have no limit. Set `concurrency: 0` to lift the
+llama.cpp default. Changes apply live to the next call, without stopping calls
+already running.
 
 ```yaml
 providers:
