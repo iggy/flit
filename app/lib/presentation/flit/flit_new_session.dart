@@ -187,18 +187,23 @@ class _NewSessionDialogState extends ConsumerState<_NewSessionDialog> {
               for (final r
                   in ref.watch(flitRolesProvider).value ??
                       const <FlitAgentRole>[])
-                if (r.error.isEmpty)
-                  DropdownMenuItem<String>(
-                    value: r.name,
-                    child: Text(
-                      <String>[
-                        r.name,
-                        if (r.builtin) '(built-in)',
-                        if (r.description.isNotEmpty) '— ${r.description}',
-                      ].join(' '),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                DropdownMenuItem<String>(
+                  value: r.name,
+                  enabled: r.error.isEmpty,
+                  child: Text(
+                    r.error.isNotEmpty
+                        ? '${r.name} — ${r.error}'
+                        : <String>[
+                            r.name,
+                            if (r.builtin) '(built-in)',
+                            if (r.description.isNotEmpty) '— ${r.description}',
+                          ].join(' '),
+                    overflow: TextOverflow.ellipsis,
+                    style: r.error.isEmpty
+                        ? null
+                        : TextStyle(color: Theme.of(context).disabledColor),
                   ),
+                ),
             ],
             onChanged: (v) => setState(() => _role = v ?? ''),
           ),
