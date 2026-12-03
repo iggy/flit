@@ -363,3 +363,72 @@ func TestStreamAltRoute(t *testing.T) {
 		t.Fatalf("no alt: err %v, hits = %v", err, hits)
 	}
 }
+
+// Bedrock refuses reasoning_effort with function tools on /chat/completions;
+// the client falls back to /responses (keeping the effort) and remembers.
+func TestStreamToolsRefuseEffort(t *testing.T) {
+	var hits []string
+	var last map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.URL.Path)
+		if strings.HasSuffix(r.URL.Path, "/chat/completions") {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Function tools with reasoning_effort are not supported for m in /v1/chat/completions."}}`))
+			return
+		}
+		last = nil
+		_ = json.NewDecoder(r.Body).Decode(&last)
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, e := range []string{
+			`{"type":"response.created","response":{"id":"resp_1"}}`,
+			`{"type":"response.reasoning_summary_text.delta","delta":"hm"}`,
+			`{"type":"response.output_text.delta","delta":"ok"}`,
+			`{"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","call_id":"c1","name":"ls"}}`,
+			`{"type":"response.function_call_arguments.delta","output_index":1,"delta":"{\"a\":"}`,
+			`{"type":"response.function_call_arguments.delta","output_index":1,"delta":"1}"}`,
+			`{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":3,"output_tokens":4,"total_tokens":7}}}`,
+		} {
+			_, _ = io.WriteString(w, "data: "+e+"\n\n")
+		}
+	}))
+	defer srv.Close()
+	c := &llm.Client{BaseURL: srv.URL + "/v1"}
+	req := llm.Request{
+		Model: "m", ReasoningEffort: "high",
+		Messages: []llm.Message{{Role: "user", Content: "hi"}, {Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "x", Function: llm.FunctionCall{Name: "ls", Arguments: "{}"}}}}, {Role: "tool", ToolCallID: "x", Content: "out"}},
+		Tools:    []llm.Tool{{Type: "function", Function: llm.ToolFunction{Name: "ls", Parameters: json.RawMessage(`{}`)}}},
+	}
+	for i, want := range []string{"/v1/chat/completions /v1/responses", "/v1/responses"} {
+		hits = nil
+		res, err := c.Stream(context.Background(), req, llm.Handler{})
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		if got := strings.Join(hits, " "); got != want {
+			t.Fatalf("call %d: hits = %q, want %q", i, got, want)
+		}
+		if res.Text != "ok" || res.Reasoning != "hm" || res.FinishReason != "tool_calls" || res.Usage == nil || res.Usage.TotalTokens != 7 ||
+			len(res.ToolCalls) != 1 || res.ToolCalls[0].ID != "c1" || res.ToolCalls[0].Function.Arguments != `{"a":1}` {
+			t.Fatalf("call %d: result %+v", i, res)
+		}
+	}
+	if eff := last["reasoning"].(map[string]any)["effort"]; eff != "high" {
+		t.Fatalf("effort = %v", eff)
+	}
+	if in := last["input"].([]any); len(in) != 3 || in[1].(map[string]any)["type"] != "function_call" || in[2].(map[string]any)["type"] != "function_call_output" {
+		t.Fatalf("input = %v", in)
+	}
+	// The model's own default effort trips the same error: no
+	// ReasoningEffort in the request still falls back.
+	req.Model, req.ReasoningEffort = "m2", ""
+	hits = nil
+	if _, err := c.Stream(context.Background(), req, llm.Handler{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(hits, " "); got != "/v1/chat/completions /v1/responses" {
+		t.Fatalf("no effort: hits = %q", got)
+	}
+	if _, ok := last["reasoning"]; ok {
+		t.Fatalf("reasoning sent without an effort: %v", last["reasoning"])
+	}
+}

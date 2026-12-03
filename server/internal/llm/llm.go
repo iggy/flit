@@ -307,11 +307,46 @@ func (c *Client) StreamTrace(ctx context.Context, req Request, h Handler) (*Resu
 }
 
 func (c *Client) stream(ctx context.Context, req Request, h Handler, w *watch) (*Result, error) {
-	body, err := json.Marshal(struct {
-		Request
-		Stream        bool `json:"stream"`
-		StreamOptions any  `json:"stream_options"`
-	}{req, true, map[string]bool{"include_usage": true}})
+	key := routeKey{c.BaseURL, req.Model}
+	if _, ok := useResponses.Load(key); ok && len(req.Tools) > 0 {
+		return c.streamRoutes(ctx, req, h, w, true)
+	}
+	res, err := c.streamRoutes(ctx, req, h, w, false)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && toolEffortRefused(apiErr) && len(req.Tools) > 0 {
+		// Bedrock allows reasoning with function tools only on
+		// /responses (the model's default effort counts, so this happens
+		// without a ReasoningEffort too); remember that for the model.
+		useResponses.Store(key, true)
+		return c.streamRoutes(ctx, req, h, w, true)
+	}
+	return res, err
+}
+
+// useResponses remembers, per routeKey, models that must be called through
+// /responses when they have both tools and reasoning.
+var useResponses sync.Map
+
+// toolEffortRefused reports whether the endpoint rejected reasoning_effort
+// combined with function tools on /chat/completions.
+func toolEffortRefused(e *APIError) bool {
+	return e.StatusCode == http.StatusBadRequest && strings.Contains(e.Message, "Function tools with reasoning_effort are not supported")
+}
+
+func (c *Client) streamRoutes(ctx context.Context, req Request, h Handler, w *watch, responses bool) (*Result, error) {
+	var body []byte
+	var err error
+	path := "/chat/completions"
+	if responses {
+		path = "/responses"
+		body, err = responsesBody(req)
+	} else {
+		body, err = json.Marshal(struct {
+			Request
+			Stream        bool `json:"stream"`
+			StreamOptions any  `json:"stream_options"`
+		}{req, true, map[string]bool{"include_usage": true}})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -322,10 +357,10 @@ func (c *Client) stream(ctx context.Context, req Request, h Handler, w *watch) (
 			base, alt = alt, base
 		}
 	}
-	res, err := c.send(ctx, base, body, h, w)
+	res, err := c.send(ctx, base, path, body, h, w)
 	var apiErr *APIError
 	if alt != "" && errors.As(err, &apiErr) && wrongRoute(apiErr) {
-		if res, err = c.send(ctx, alt, body, h, w); err == nil {
+		if res, err = c.send(ctx, alt, path, body, h, w); err == nil {
 			routes.Store(key, alt)
 		}
 		return res, err
@@ -351,8 +386,8 @@ func wrongRoute(e *APIError) bool {
 }
 
 // send POSTs a chat completion request to base and reads the stream.
-func (c *Client) send(ctx context.Context, base string, body []byte, h Handler, w *watch) (*Result, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(base, "/")+"/chat/completions", bytes.NewReader(body))
+func (c *Client) send(ctx context.Context, base, path string, body []byte, h Handler, w *watch) (*Result, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(base, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -382,7 +417,11 @@ func (c *Client) send(ctx context.Context, base string, body []byte, h Handler, 
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		return nil, &APIError{StatusCode: resp.StatusCode, Message: errorMessage(b)}
 	}
-	res, err := readStream(&watchedReader{r: resp.Body, w: w}, h, start, w)
+	read := readStream
+	if path == "/responses" {
+		read = readResponsesStream
+	}
+	res, err := read(&watchedReader{r: resp.Body, w: w}, h, start, w)
 	if err != nil {
 		return nil, stallCause(ctx, err)
 	}
