@@ -94,13 +94,28 @@ class FlitNavPane extends ConsumerWidget {
                 'Projects',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
-              trailing: IconButton(
-                tooltip: 'Refresh',
-                onPressed: () => ref
-                  ..invalidate(flitProjectsProvider)
-                  ..invalidate(flitAllSessionsProvider)
-                  ..invalidate(flitCronJobsProvider),
-                icon: const Icon(Icons.refresh),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  IconButton(
+                    tooltip: 'New project',
+                    onPressed: () async {
+                      final created = await showNewProjectDialog(context, ref);
+                      if (created != null && context.mounted) {
+                        openProjectList(created.id);
+                      }
+                    },
+                    icon: const Icon(Icons.create_new_folder_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Refresh',
+                    onPressed: () => ref
+                      ..invalidate(flitProjectsProvider)
+                      ..invalidate(flitAllSessionsProvider)
+                      ..invalidate(flitCronJobsProvider),
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ],
               ),
             ),
             for (final p in projects)
