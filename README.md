@@ -266,7 +266,8 @@ llama.cpp users, [docs/llamacpp.md](docs/llamacpp.md).
 
 ### Roles
 
-A role is a Markdown file in `roles/` that adds to the system prompt and can
+A role is a Markdown file in `roles/` next to the config (e.g.
+`~/.config/flit/roles/`; not per project) that adds to the system prompt and can
 set a default model, effort and a memory file:
 
 ```markdown

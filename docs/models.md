@@ -150,7 +150,12 @@ to all its models) or per model (`agent.model_prompt_appends`, keyed
 
 ## Roles
 
-Roles are Markdown files in `roles/` next to the config. The body is added to
+Roles are Markdown files in the directory named by `roles_dir` in the config
+(default `roles`, relative to the config file, so `~/.config/flit/roles/` on
+Linux). There is one roles directory per server: roles are not read from
+project directories. Files are read when used, so edits apply to the next
+turn, and the app's pickers re-list them each time they open. A file that
+fails to parse is listed greyed out with its error. The body is added to
 the system prompt; YAML frontmatter can set a default model and effort and a
 memory file whose contents are included each turn:
 

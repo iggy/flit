@@ -120,8 +120,12 @@ final flitModelsProvider = FutureProvider<List<FlitModel>>((ref) async {
   return repository.listModels();
 });
 
-/// Roles sessions can be created with.
-final flitRolesProvider = FutureProvider<List<FlitAgentRole>>((ref) async {
+/// Roles sessions can be created with. Auto-disposed so each time a picker
+/// opens it re-reads the server's roles directory (files added or fixed
+/// since then show up without restarting the app).
+final flitRolesProvider = FutureProvider.autoDispose<List<FlitAgentRole>>((
+  ref,
+) async {
   final repository = ref.watch(flitRepositoryProvider);
   if (repository == null) {
     return const <FlitAgentRole>[];
