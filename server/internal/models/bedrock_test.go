@@ -134,7 +134,7 @@ func TestBedrockRuntimeDiscovery(t *testing.T) {
 		t.Fatalf("runtime models = %v\nwant %v", got, want)
 	}
 	m, _ := c.Lookup("runtime", "us.openai.gpt-5.5")
-	if m.DisplayName != "US GPT 5.5" || m.ContextLength != 131072 || !m.SupportsTools || !m.SupportsVision ||
+	if m.DisplayName != "US GPT 5.5" || m.ContextLength != 0 || !m.SupportsTools || !m.SupportsVision ||
 		!m.SupportsReasoning || !slices.Equal(m.Efforts, []string{"low", "medium", "high", "xhigh"}) || !m.Discovered {
 		t.Errorf("us.openai.gpt-5.5 = %+v", m)
 	}
@@ -143,7 +143,7 @@ func TestBedrockRuntimeDiscovery(t *testing.T) {
 		t.Errorf("kimi = %+v", m)
 	}
 	m, _ = c.Lookup("runtime", "openai.gpt-oss-20b-1:0")
-	if m.ContextLength != 128000 || !m.SupportsReasoning || m.SupportsVision {
+	if m.ContextLength != 131072 || !m.SupportsReasoning || m.SupportsVision {
 		t.Errorf("gpt-oss = %+v", m)
 	}
 	m, _ = c.Lookup("runtime", "mistral.devstral-2-123b")
@@ -160,7 +160,7 @@ func TestBedrockMantleDiscovery(t *testing.T) {
 		t.Fatalf("mantle models = %v\nwant %v", got, want)
 	}
 	m, _ := c.Lookup("mantle", "openai.gpt-oss-20b") // matched without the -1:0
-	if m.DisplayName != "gpt-oss-20b" || m.ContextLength != 128000 || !m.SupportsReasoning {
+	if m.DisplayName != "gpt-oss-20b" || m.ContextLength != 131072 || !m.SupportsReasoning {
 		t.Errorf("gpt-oss = %+v", m)
 	}
 	m, _ = c.Lookup("mantle", "google.gemma-4-31b") // no details
@@ -177,12 +177,27 @@ func TestBedrockControlPlaneDown(t *testing.T) {
 		t.Errorf("mantle models = %v", got)
 	}
 	m, _ := c.Lookup("mantle", "openai.gpt-oss-20b")
-	if m.ContextLength != 0 {
+	if m.ContextLength != 131072 { // from the built-in table, not the control plane
 		t.Errorf("gpt-oss = %+v", m)
 	}
 	for _, st := range c.Providers() {
 		if (st.Err != "") != (st.Name == "runtime") {
 			t.Errorf("%s: err = %q", st.Name, st.Err)
+		}
+	}
+}
+
+func TestBedrockContextLength(t *testing.T) {
+	for id, want := range map[string]int64{
+		"openai.gpt-6-luna":          1_000_000,
+		"us.openai.gpt-6-luna":       1_000_000,
+		"global.openai.gpt-6-luna":   1_000_000,
+		"openai.gpt-oss-20b-1:0":     131_072,
+		"us.anthropic.claude-x-v1:0": 200_000,
+		"mistral.devstral-2-123b":    0,
+	} {
+		if got := bedrockContextLength(id); got != want {
+			t.Errorf("%s = %d, want %d", id, got, want)
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,8 +30,8 @@ type bedrockFM struct {
 		OpenAIChatCompletions bool `json:"openAiChatCompletions"`
 	} `json:"inferenceAPIsSupported"`
 	Converse *struct {
-		// MaxTokensMaximum is taken as the context window; Bedrock reports
-		// nothing closer.
+		// MaxTokensMaximum is the output-token cap, not the context window
+		// (Bedrock reports no window); it is not used for ContextLength.
 		MaxTokensMaximum int64           `json:"maxTokensMaximum"`
 		ReasoningSup     json.RawMessage `json:"reasoningSupported"`
 		// AdditionalRequestFieldsSchema is a JSON string, e.g.
@@ -48,9 +49,7 @@ func (f bedrockFM) chat() bool {
 // fill copies what Bedrock says about the model into m.
 func (f bedrockFM) fill(m *Model) {
 	m.DisplayName = f.ModelName
-	if f.Converse != nil {
-		m.ContextLength = f.Converse.MaxTokensMaximum
-	}
+	m.ContextLength = bedrockContextLength(m.ID)
 	// Bedrock doesn't say; the chat-completions models flit lists are
 	// tool-capable as a rule.
 	m.SupportsTools = true
@@ -247,8 +246,45 @@ func mantleModels(provider string, ids []string, fms []bedrockFM) []Model {
 		m := Model{Provider: provider, ID: id, Discovered: true}
 		if ok {
 			f.fill(&m)
+		} else {
+			m.ContextLength = bedrockContextLength(id)
 		}
 		out = append(out, m)
 	}
 	return out
+}
+
+// bedrockContexts are context windows by model id, since Bedrock's API
+// doesn't report them. Patterns are path.Match globs against the id with
+// its inference-profile region prefix (us., eu., global., ...) removed;
+// the first match wins, so list specific patterns before general ones.
+// A model not listed has an unknown window (0); correct or add one with
+// model_overrides_file, which wins over this table.
+var bedrockContexts = []struct {
+	pattern string
+	tokens  int64
+}{
+	{"openai.gpt-6*", 1_000_000},
+	{"openai.gpt-oss-*", 131_072},
+	{"anthropic.claude-*", 200_000},
+	{"amazon.nova-micro-*", 128_000},
+	{"amazon.nova-lite-*", 300_000},
+	{"amazon.nova-pro-*", 300_000},
+	{"meta.llama3-1-*", 131_072},
+	{"meta.llama3-3-*", 131_072},
+}
+
+// bedrockRegionPrefix is an inference profile's routing prefix.
+var bedrockRegionPrefix = regexp.MustCompile(`^(us|eu|apac|jp|au|ca|us-gov|global)\.`)
+
+// bedrockContextLength is the known context window of a Bedrock model or
+// inference-profile id, or 0.
+func bedrockContextLength(id string) int64 {
+	id = bedrockRegionPrefix.ReplaceAllString(id, "")
+	for _, e := range bedrockContexts {
+		if ok, _ := path.Match(e.pattern, id); ok {
+			return e.tokens
+		}
+	}
+	return 0
 }

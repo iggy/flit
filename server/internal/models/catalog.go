@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -75,6 +76,11 @@ type ProviderStatus struct {
 //	    tools: true
 //	    reasoning: true
 //	    efforts: [low, medium, high]
+//
+// A model id may be a glob (path.Match: * ? [..]) to cover a family, e.g.
+// "*gpt-6*" or "us.openai.*". An exact id beats a glob, and of two globs
+// the one with more literal characters wins. Globs only adjust discovered
+// models; they never add one.
 type Override struct {
 	DisplayName   string   `yaml:"display_name"`
 	ContextLength *int64   `yaml:"context_length"`
@@ -308,8 +314,26 @@ func (c *Catalog) mergedLocked(provider string) []Model {
 	disc := c.discovered[provider]
 	out := make([]Model, 0, len(disc)+len(over))
 	seen := map[string]bool{}
+	// Globs apply least specific first, so a more specific one overrides.
+	var globs []string
+	for id := range over {
+		if isGlob(id) {
+			globs = append(globs, id)
+		}
+	}
+	slices.SortFunc(globs, func(a, b string) int {
+		if d := globLiterals(a) - globLiterals(b); d != 0 {
+			return d
+		}
+		return strings.Compare(a, b)
+	})
 	for _, m := range disc {
 		m.Efforts = slices.Clone(m.Efforts)
+		for _, g := range globs {
+			if ok, _ := path.Match(g, m.ID); ok {
+				applyOverride(&m, over[g])
+			}
+		}
 		if o, ok := over[m.ID]; ok {
 			applyOverride(&m, o)
 		}
@@ -318,7 +342,7 @@ func (c *Catalog) mergedLocked(provider string) []Model {
 	}
 	ids := make([]string, 0, len(over))
 	for id := range over {
-		if !seen[id] {
+		if !seen[id] && !isGlob(id) {
 			ids = append(ids, id)
 		}
 	}
@@ -330,6 +354,13 @@ func (c *Catalog) mergedLocked(provider string) []Model {
 	}
 	slices.SortStableFunc(out, func(a, b Model) int { return strings.Compare(a.ID, b.ID) })
 	return out
+}
+
+func isGlob(id string) bool { return strings.ContainsAny(id, "*?[") }
+
+// globLiterals counts a pattern's non-wildcard characters, its specificity.
+func globLiterals(p string) int {
+	return len(p) - strings.Count(p, "*") - strings.Count(p, "?")
 }
 
 func applyOverride(m *Model, o Override) {
