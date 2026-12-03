@@ -296,3 +296,30 @@ func TestSetLoaded(t *testing.T) {
 		t.Fatalf("plain provider: %v", err)
 	}
 }
+
+func TestGlobOverrides(t *testing.T) {
+	c := &Catalog{
+		discovered: map[string][]Model{"p": {
+			{ID: "us.openai.gpt-6-luna", ContextLength: 131072},
+			{ID: "us.openai.gpt-5.5", ContextLength: 131072},
+			{ID: "other", ContextLength: 5},
+		}},
+		overrides: map[string]map[string]Override{"p": {
+			"*gpt*":             {ContextLength: ptr(int64(1))},
+			"us.openai.gpt-6*":  {ContextLength: ptr(int64(1_000_000))},
+			"us.openai.gpt-5.5": {ContextLength: ptr(int64(400_000))},
+		}},
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	got := map[string]int64{}
+	for _, m := range c.mergedLocked("p") {
+		got[m.ID] = m.ContextLength
+	}
+	want := map[string]int64{"us.openai.gpt-6-luna": 1_000_000, "us.openai.gpt-5.5": 400_000, "other": 5}
+	if len(got) != 3 || got["us.openai.gpt-6-luna"] != want["us.openai.gpt-6-luna"] || got["us.openai.gpt-5.5"] != 400_000 || got["other"] != 5 {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
