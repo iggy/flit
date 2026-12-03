@@ -16,6 +16,9 @@ import (
 // a raised limit straight away.
 type Limiter struct {
 	limit func(provider, model string) int
+	// prepare, if set, runs at the start of Acquire, outside the lock, so
+	// limit can be learned (e.g. from the server) before it is needed.
+	prepare func(ctx context.Context, provider, model string)
 
 	mu    sync.Mutex
 	gates map[limitKey]*gate
@@ -40,6 +43,13 @@ func NewLimiter(limit func(provider, model string) int) *Limiter {
 	return &Limiter{limit: limit, gates: map[limitKey]*gate{}}
 }
 
+// SetPrepare sets a func Acquire calls first, outside the Limiter's lock,
+// to learn the limit for provider and model; it must not block for long.
+// Call it before the Limiter is used.
+func (l *Limiter) SetPrepare(f func(ctx context.Context, provider, model string)) {
+	l.prepare = f
+}
+
 // Acquire takes a slot for a call to model on provider, waiting for one if
 // all are in use; queued, if not nil, is called with the limit before it
 // waits. It returns release, which frees the slot (calling it more than
@@ -48,6 +58,9 @@ func NewLimiter(limit func(provider, model string) int) *Limiter {
 func (l *Limiter) Acquire(ctx context.Context, provider, model string, queued func(limit int)) (release func(), err error) {
 	if l == nil {
 		return func() {}, nil
+	}
+	if l.prepare != nil {
+		l.prepare(ctx, provider, model)
 	}
 	key := limitKey{provider, model}
 	l.mu.Lock()

@@ -165,8 +165,10 @@ type Provider struct {
 	Headers map[string]string `yaml:"headers"`
 	// Concurrency caps how many requests flit sends to each of the
 	// provider's models at once, across all sessions and subagents; more
-	// wait their turn. 0 means no limit. Models can set their own.
-	Concurrency int `yaml:"concurrency"`
+	// wait their turn. 0 means no limit. Unset, a llama.cpp server's
+	// models are limited to their slot count (GET /slots) and other
+	// providers' are not limited. Models can set their own.
+	Concurrency *int `yaml:"concurrency"`
 	// Models holds per-model settings, keyed by model id.
 	Models map[string]ProviderModel `yaml:"models"`
 }
@@ -632,16 +634,20 @@ func (s Shell) ReadOnlyEnabled() bool { return s.ReadOnly == nil || *s.ReadOnly 
 
 // Concurrency returns how many requests to model on provider may be in
 // flight at once: the model's limit if it sets one, else the provider's;
-// 0 means no limit.
-func (c Config) Concurrency(provider, model string) int {
+// 0 means no limit. set is false when neither sets one (the caller picks
+// the default, e.g. a llama.cpp server's slot count).
+func (c Config) Concurrency(provider, model string) (limit int, set bool) {
 	p, ok := c.Provider(provider)
 	if !ok {
-		return 0
+		return 0, false
 	}
 	if m, ok := p.Models[model]; ok && m.Concurrency != nil {
-		return *m.Concurrency
+		return *m.Concurrency, true
 	}
-	return p.Concurrency
+	if p.Concurrency != nil {
+		return *p.Concurrency, true
+	}
+	return 0, false
 }
 
 // Provider returns the provider named name.
@@ -900,8 +906,8 @@ func (c Config) Validate() error {
 				return fmt.Errorf("providers %q: headers: %q is not a valid header name", p.Name, k)
 			}
 		}
-		if p.Concurrency < 0 {
-			return fmt.Errorf("providers %q: concurrency %d: want 0 (no limit) or more", p.Name, p.Concurrency)
+		if p.Concurrency != nil && *p.Concurrency < 0 {
+			return fmt.Errorf("providers %q: concurrency %d: want 0 (no limit) or more", p.Name, *p.Concurrency)
 		}
 		for id, m := range p.Models {
 			if m.Concurrency != nil && *m.Concurrency < 0 {

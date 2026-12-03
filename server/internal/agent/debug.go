@@ -242,10 +242,9 @@ func lockWithin(mu *sync.Mutex, d time.Duration) bool {
 // debugLockWait: a lock it can't take is reported as held.
 func (m *Manager) Debug() *flitv1.DebugDumpResponse {
 	res := &flitv1.DebugDumpResponse{Time: timestamppb.Now()}
-	cfg := m.cfg()
 	for _, l := range m.limiter.Snapshot() {
 		res.Limits = append(res.Limits, &flitv1.ModelLimitDebug{Provider: l.Provider, Model: l.Model,
-			Limit: int32(cfg.Concurrency(l.Provider, l.Model)), InUse: int32(l.InUse), Waiting: int32(l.Waiting)})
+			Limit: int32(m.modelLimit(l.Provider, l.Model)), InUse: int32(l.InUse), Waiting: int32(l.Waiting)})
 	}
 	if !lockWithin(&m.mu, debugLockWait) {
 		return res

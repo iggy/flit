@@ -221,16 +221,17 @@ providers:
 	for _, c := range []struct {
 		provider, model string
 		want            int
+		set             bool
 	}{
-		{"local", "big", 1},    // the provider's
-		{"local", "small", 8},  // the model's wins
-		{"local", "free", 0},   // an explicit 0 lifts the provider's
-		{"cloud", "any", 0},    // no limit
-		{"cloud", "capped", 3}, // a model limit without a provider one
-		{"nope", "any", 0},     // unknown provider
+		{"local", "big", 1, true},    // the provider's
+		{"local", "small", 8, true},  // the model's wins
+		{"local", "free", 0, true},   // an explicit 0 lifts the provider's
+		{"cloud", "any", 0, false},   // unset: the caller's default
+		{"cloud", "capped", 3, true}, // a model limit without a provider one
+		{"nope", "any", 0, false},    // unknown provider
 	} {
-		if got := cfg.Concurrency(c.provider, c.model); got != c.want {
-			t.Errorf("Concurrency(%s, %s) = %d, want %d", c.provider, c.model, got, c.want)
+		if got, set := cfg.Concurrency(c.provider, c.model); got != c.want || set != c.set {
+			t.Errorf("Concurrency(%s, %s) = %d, %v, want %d, %v", c.provider, c.model, got, set, c.want, c.set)
 		}
 	}
 }

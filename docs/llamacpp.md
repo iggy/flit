@@ -39,7 +39,9 @@ providers:
 
 ## Tips
 
-- One big model at a time? Set `concurrency: 1` on the provider and a higher
-  number for small models. See [models.md](models.md#limiting-concurrent-requests).
+- flit sends each model at most as many requests at once as it has slots
+  (`--parallel`), so the rest wait in flit, where the app can show it. Set
+  `concurrency` to override. One big model at a time? Set `concurrency: 1` on
+  the provider and a higher number for small models. See [models.md](models.md#limiting-concurrent-requests).
 - Use a small model (`agent.tasks`) for command rating, compaction and
   cron jobs. See [models.md](models.md#effort-favorites-and-per-task-models).

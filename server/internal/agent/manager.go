@@ -93,6 +93,9 @@ type Manager struct {
 	kv kvPool
 	// limiter caps model calls in flight per provider and model.
 	limiter *llm.Limiter
+	// slots are llama.cpp models' slot counts, the default concurrency
+	// limit (see learnSlots).
+	slots slotCounts
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -108,7 +111,8 @@ type Manager struct {
 func NewManager(ctx context.Context, st *store.Store, cfg func() config.Config, log *slog.Logger) (*Manager, error) {
 	m := &Manager{store: st, cfg: cfg, log: log, http: &http.Client{}, sessions: map[string]*session{}}
 	m.facts = &facts.Service{Store: st, Config: cfg}
-	m.limiter = llm.NewLimiter(func(provider, model string) int { return m.cfg().Concurrency(provider, model) })
+	m.limiter = llm.NewLimiter(m.modelLimit)
+	m.limiter.SetPrepare(m.learnSlots)
 	ids, err := st.SessionIDsInStates(ctx, flitv1.TaskState_TASK_STATE_WORKING, flitv1.TaskState_TASK_STATE_WAITING)
 	if err != nil {
 		return nil, err
