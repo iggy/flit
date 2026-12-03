@@ -42,10 +42,10 @@ type session struct {
 	// call is the model call in flight, for EndReasoning and the waiting
 	// watcher (see llamacpp.go).
 	call *liveCall
-	// subCalls are subagents' model calls in flight, and tool the tool
+	// subCalls are subagents' model calls in flight, and tools the tools
 	// the turn runs, for Debug.
 	subCalls map[*liveCall]struct{}
-	tool     *liveTool
+	tools    map[*liveTool]struct{}
 	// lastSlot is the llama.cpp slot this turn's last call was pinned to;
 	// only the turn's goroutine uses it.
 	lastSlot *slotRef
@@ -517,7 +517,15 @@ func (s *session) approveWith(ctx context.Context, toolCallID string, a tools.Ap
 	if answerErr != nil && answerErr != errAskTimeout {
 		return false, promptID, answerErr
 	}
-	if _, err := s.append(stateChanged(flitv1.TaskState_TASK_STATE_WORKING, "")); err != nil {
+	// Concurrent subagents can each wait on a prompt: the turn is working
+	// again only once none is left.
+	s.mu.Lock()
+	var err error
+	if len(s.prompts) == 0 {
+		_, err = s.appendLocked(stateChanged(flitv1.TaskState_TASK_STATE_WORKING, ""))
+	}
+	s.mu.Unlock()
+	if err != nil {
 		return false, promptID, err
 	}
 	return resolved.Decision != flitv1.PromptDecision_PROMPT_DECISION_DENY, promptID, answerErr

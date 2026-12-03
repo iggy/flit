@@ -185,16 +185,26 @@ func (s *session) setLive(c *liveCall, snap func() llm.Trace) {
 	c.snap = snap
 }
 
-// liveTool is the tool a turn is running.
+// liveTool is a tool the turn is running.
 type liveTool struct {
 	id, name string
 	start    time.Time
 }
 
-func (s *session) setTool(t *liveTool) {
+// addTool registers a tool the turn is running (several agent calls run
+// at once); the returned func removes it.
+func (s *session) addTool(t *liveTool) (remove func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.tool = t
+	if s.tools == nil {
+		s.tools = map[*liveTool]struct{}{}
+	}
+	s.tools[t] = struct{}{}
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.tools, t)
+	}
 }
 
 // addSubCall registers a subagent's model call in flight; the returned
@@ -284,7 +294,14 @@ func (s *session) debug(id string) *flitv1.SessionDebug {
 	for c := range s.subCalls {
 		subs = append(subs, c)
 	}
-	if t := s.tool; t != nil {
+	var t *liveTool
+	for lt := range s.tools {
+		if t == nil || lt.start.Before(t.start) {
+			t = lt
+		}
+	}
+	if t != nil {
+		// The oldest of the tools running.
 		d.Tool = &flitv1.ToolDebug{ToolCallId: t.id, Name: t.name, StartTime: timestamppb.New(t.start)}
 	}
 	// Copy the calls' fields under the lock; their traces have locks of
