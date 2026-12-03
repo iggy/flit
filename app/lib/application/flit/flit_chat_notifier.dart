@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 
 import 'package:flit/application/flit/flit_fold.dart';
+import 'package:flit/application/flit/flit_prompt_notifications.dart';
 import 'package:flit/application/flit/flit_providers.dart';
 import 'package:flit/application/notifications/notification_format.dart';
 import 'package:flit/application/notifications/notification_providers.dart';
@@ -142,10 +143,42 @@ class FlitChatNotifier extends Notifier<FlitChatState> {
         notifyLongTurn(event, state.fold.lastSeq, DateTime.now())) {
       unawaited(_showLongTurn(event));
     }
+    if (event is FlitPromptRequested &&
+        notifyPrompt(event, state.fold.lastSeq, DateTime.now())) {
+      unawaited(_showPrompt(event));
+    }
+    final hadPrompts = state.fold.prompts.isNotEmpty;
     state = state.copyWith(
       fold: foldFlitEvent(state.fold, event),
       link: FlitLink.live,
     );
+    if (hadPrompts && state.fold.prompts.isEmpty) {
+      unawaited(_clearPrompt());
+    }
+  }
+
+  Future<void> _showPrompt(FlitPromptRequested event) async {
+    if (!ref.read(notificationsEnabledProvider)) {
+      return;
+    }
+    final title = ref.read(flitSessionProvider(sessionId)).value?.title ?? '';
+    await ref
+        .read(notificationServiceProvider)
+        .show(
+          id: flitPromptNotificationId(sessionId),
+          title: flitPromptTitle(title),
+          body: flitPromptBody(event),
+        );
+  }
+
+  /// No prompt is waiting any more: take its notification down.
+  Future<void> _clearPrompt() async {
+    if (!ref.read(notificationsEnabledProvider)) {
+      return;
+    }
+    await ref
+        .read(notificationServiceProvider)
+        .cancel(flitPromptNotificationId(sessionId));
   }
 
   Future<void> _showLongTurn(FlitLongTurn event) async {

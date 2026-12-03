@@ -355,12 +355,13 @@ See [docs/webhooks.md](docs/webhooks.md).
 
 ### Notifications (ntfy)
 
-Get cron and webhook results, and turns that run long, on your phone even
-when the app is closed:
+Get cron and webhook results, turns that run long, and approval prompts
+left unanswered on your phone even when the app is closed:
 
 ```yaml
 notify:
   ntfy: https://ntfy.sh/a-long-random-topic
+  prompt_after: 2m   # post a prompt still waiting this long; 0 = never
 ```
 
 ### Web search

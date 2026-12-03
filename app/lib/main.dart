@@ -1,6 +1,7 @@
 import 'package:flit/application/config/skin_providers.dart';
 import 'package:flit/application/config/window_providers.dart';
 import 'package:flit/application/flit/flit_cron.dart';
+import 'package:flit/application/flit/flit_prompt_notifications.dart';
 import 'package:flit/application/notifications/notification_providers.dart';
 import 'package:flit/core/platform/desktop_window.dart';
 import 'package:flit/core/router/app_router.dart';
@@ -64,6 +65,8 @@ class _FlitAppState extends ConsumerState<FlitApp> {
     // Likewise for finished flit cron runs (polls only while notifications
     // are on and a flit server is connected).
     ref.watch(flitCronNotifierProvider);
+    // And flit sessions waiting on an approval prompt.
+    ref.watch(flitPromptNotifierProvider);
     return MaterialApp.router(
       title: 'Flit',
       // Themes come from the skin providers (P9-07): the gateway-pushed skin

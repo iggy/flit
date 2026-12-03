@@ -178,7 +178,9 @@ notify:
 
 flit posts a run that finished with a report, needs attention, or failed.
 Runs with nothing to report are not posted. Sessions post too when a turn
-runs long (see [long turns](sessions.md#long-turns)).
+runs long (see [long turns](sessions.md#long-turns)), and when an approval
+prompt has waited `notify.prompt_after` (default 2m) without an answer (see
+[tools](sessions.md#tools)).
 
 ## API and CLI
 

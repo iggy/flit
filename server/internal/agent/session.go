@@ -480,6 +480,7 @@ func (s *session) approveWith(ctx context.Context, toolCallID string, a tools.Ap
 		return false, promptID, err
 	}
 
+	stopNotify := s.notePromptWaiting(title, a.Detail)
 	resolved := &flitv1.PromptResolved{PromptId: promptID}
 	var answerErr error
 	select {
@@ -511,6 +512,7 @@ func (s *session) approveWith(ctx context.Context, toolCallID string, a tools.Ap
 			resolved.Reason, answerErr = timeoutReason, errAskTimeout
 		}
 	}
+	stopNotify()
 	if _, err := s.append(&flitv1.Event{Payload: &flitv1.Event_PromptResolved{PromptResolved: resolved}}); err != nil {
 		return false, promptID, err
 	}

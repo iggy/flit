@@ -81,6 +81,19 @@ type Notify struct {
 	// NtfyHeaders are sent with each post, e.g. Authorization. ${VAR} in a
 	// value is replaced with that environment variable.
 	NtfyHeaders map[string]string `yaml:"ntfy_headers"`
+	// PromptAfter: an approval prompt still unanswered after this long is
+	// posted to Ntfy (once per prompt; nothing if it's answered first).
+	// 0 turns that off. Default 2m.
+	PromptAfter *time.Duration `yaml:"prompt_after"`
+}
+
+// PromptDelay is how long a prompt waits before it is posted to ntfy
+// (0: never).
+func (n Notify) PromptDelay() time.Duration {
+	if n.PromptAfter == nil {
+		return 2 * time.Minute
+	}
+	return *n.PromptAfter
 }
 
 // Learning configures memory and the learning pass (see docs/learning.md).
@@ -686,7 +699,7 @@ func Default() Config {
 		RolesDir:           "roles",
 		CronsDir:           "crons",
 		WebhooksDir:        "webhooks",
-		Notify:             Notify{NtfyHeaders: map[string]string{}},
+		Notify:             Notify{NtfyHeaders: map[string]string{}, PromptAfter: ptr(2 * time.Minute)},
 		MCPServers:         []MCPServer{},
 		SkillsDirs:         []string{"skills"},
 		Web:                Web{Fetch: ptr(true)},
@@ -813,6 +826,9 @@ func (c *Config) fillDefaults() {
 	}
 	if c.Shell.Default == "" {
 		c.Shell.Default = d.Shell.Default
+	}
+	if c.Notify.PromptAfter == nil {
+		c.Notify.PromptAfter = d.Notify.PromptAfter
 	}
 	if c.Shell.BackgroundAfter == nil {
 		c.Shell.BackgroundAfter = d.Shell.BackgroundAfter
@@ -1013,6 +1029,9 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("shell.default %q: want ask, allow or deny", c.Shell.Default)
 	}
+	if c.Notify.PromptAfter != nil && *c.Notify.PromptAfter < 0 {
+		return errors.New("notify.prompt_after must not be negative")
+	}
 	if c.Notify.Ntfy != "" {
 		if u, err := url.Parse(c.Notify.Ntfy); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("notify.ntfy %q must be an http(s) URL", c.Notify.Ntfy)
@@ -1147,14 +1166,19 @@ crons_dir: crons
 webhooks_dir: webhooks
 
 # Notifications flit sends itself, for when the app isn't open. ntfy posts
-# cron and webhook run results (a report, needs attention, failed), and
-# turns that run long (agent.long_turn_steps), to an ntfy topic,
+# cron and webhook run results (a report, needs attention, failed), turns
+# that run long (agent.long_turn_steps), and approval prompts left
+# unanswered (prompt_after), to an ntfy topic,
 # e.g. https://ntfy.sh/<a-long-random-topic> or your own server; runs with
 # nothing to report stay quiet. Empty means off.
 notify:
   ntfy: ""
   ntfy_headers: {}
   #  Authorization: Bearer ${NTFY_TOKEN}   # ${VAR} is read from the environment
+  # An approval prompt (e.g. a shell command) still unanswered after this
+  # long is posted once; nothing is sent if it's answered first. The app
+  # shows its own notification at once while it's connected. 0 turns it off.
+  prompt_after: 2m
 
 # Skills in the Agent Skills format (a directory per skill with SKILL.md),
 # relative to this file. The agent sees names and descriptions and loads a
