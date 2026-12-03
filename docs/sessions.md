@@ -34,6 +34,17 @@ matches runs), and an optional small model can rate commands before you're
 asked. These rules reduce prompts; they are not a sandbox. See
 [shell.md](shell.md).
 
+A waiting prompt notifies you. With notifications on, the app shows a
+local notification as soon as the prompt arrives in a session you have
+opened, and within about 15 seconds for any other session waiting on one;
+it goes away once the prompt is answered. A prompt still unanswered after
+`notify.prompt_after` (default 2m; 0 turns it off) is also posted once to
+`notify.ntfy`, if set, so it reaches your phone when no app is open.
+Nothing is posted for a prompt answered before then. On Linux, desktop
+notifications need a running notification daemon (anything that provides
+`org.freedesktop.Notifications` on the D-Bus session bus); without one the
+app has nowhere to show them.
+
 Long commands run as **background jobs** (the agent asks with `background:
 true`, or a command moves there after `shell.background_after`, 60s by
 default). The agent's `job` tool checks on, waits for or cancels them, and
