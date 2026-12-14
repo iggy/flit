@@ -311,7 +311,9 @@ void main() {
     );
   });
 
-  testWidgets('enter submits; shift+enter does not', (tester) async {
+  testWidgets('enter submits; enter with a modifier starts a new line', (
+    tester,
+  ) async {
     await pumpChat(tester);
 
     await tester.enterText(find.byKey(composerFieldKey), 'via enter key');
@@ -319,12 +321,23 @@ void main() {
     await tester.pump();
     expect(chatRepository.submitted.single.text, 'via enter key');
 
-    await tester.enterText(find.byKey(composerFieldKey), 'draft line');
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.pump();
-    expect(chatRepository.submitted, hasLength(1)); // still just one
+    for (final modifier in <LogicalKeyboardKey>[
+      LogicalKeyboardKey.shiftLeft,
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.altLeft,
+      LogicalKeyboardKey.metaLeft,
+    ]) {
+      await tester.enterText(find.byKey(composerFieldKey), 'draft line');
+      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byKey(composerFieldKey)).controller!.text,
+        'draft line\n',
+      );
+      expect(chatRepository.submitted, hasLength(1)); // still just one
+    }
   });
 
   testWidgets('fixture turn: text streams, tool card flips, turn finalizes', (
