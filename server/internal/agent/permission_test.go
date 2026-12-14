@@ -190,3 +190,19 @@ func TestApplyReasoning(t *testing.T) {
 		}
 	}
 }
+
+func TestPermissionMessage(t *testing.T) {
+	got := permissionMessage("/p/proj", "/p/proj/tmp/v", "cd /p/proj && cat x > /tmp/y; cd /etc; cd $D")
+	for _, want := range []string{
+		"Project directory: /p/proj\n",
+		"The command starts in: /p/proj/tmp/v (inside the project)\n",
+		"- cd /p/proj: /p/proj (the project directory)\n",
+		"- cd /etc: /etc (outside the project)\n",
+		"- cd (to a variable or the home directory): only known when it runs\n",
+		"Command:\ncd /p/proj && cat x > /tmp/y; cd /etc; cd $D",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("message lacks %q:\n%s", want, got)
+		}
+	}
+}

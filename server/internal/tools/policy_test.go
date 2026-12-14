@@ -225,7 +225,7 @@ func TestShellYoloAndAssess(t *testing.T) {
 	if r := run(t, env, "shell", map[string]any{"command": "echo d"}); !r.IsError || len(asked) != 2 {
 		t.Fatalf("error falls back to asking: %+v, asked %d", r, len(asked))
 	}
-	if strings.Join(assessed, ",") != "echo a@.,echo b@.,echo c@.,echo d@." {
+	if want := "echo a@" + env.Dir + ",echo b@" + env.Dir + ",echo c@" + env.Dir + ",echo d@" + env.Dir; strings.Join(assessed, ",") != want {
 		t.Fatalf("assessed %q", assessed)
 	}
 }
