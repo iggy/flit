@@ -35,6 +35,7 @@ import 'package:flit/application/voice/client_voice_providers.dart';
 import 'package:flit/application/voice/voice_providers.dart';
 import 'package:flit/core/debug/voice_debug.dart';
 import 'package:flit/core/errors/gateway_error.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/attachment.dart';
 import 'package:flit/domain/models/chat_message.dart';
 import 'package:flit/domain/models/command_dispatch.dart';
@@ -909,7 +910,10 @@ class _ComposerState extends ConsumerState<Composer> {
               dense: true,
               title: Text(
                 item.display,
-                style: const TextStyle(fontFamily: 'monospace'),
+                style: const TextStyle(
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: monoFontFallback,
+                ),
               ),
               subtitle: item.meta.isNotEmpty ? Text(item.meta) : null,
               onTap: () => _applySuggestion(item),

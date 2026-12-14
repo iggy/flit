@@ -4,6 +4,7 @@
 library;
 
 import 'package:flit/application/flit/flit_fold.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flutter/material.dart';
 
 /// The "allow for this session" button.
@@ -88,7 +89,11 @@ class _FlitPromptCardState extends State<FlitPromptCard> {
               ),
               child: SelectableText(
                 widget.prompt.detail,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                style: const TextStyle(
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: monoFontFallback,
+                  fontSize: 13,
+                ),
               ),
             ),
             if (widget.prompt.safetyReason.isNotEmpty) ...<Widget>[

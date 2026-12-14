@@ -1,4 +1,5 @@
 import 'package:flit/application/rollback/rollback_providers.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/rollback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -269,7 +270,10 @@ class _DiffView extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: SelectableText(
                   diff.stat,
-                  style: const TextStyle(fontFamily: 'monospace'),
+                  style: const TextStyle(
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: monoFontFallback,
+                  ),
                 ),
               ),
             if (diff.diff.isNotEmpty)
@@ -277,7 +281,10 @@ class _DiffView extends ConsumerWidget {
                 scrollDirection: Axis.horizontal,
                 child: SelectableText(
                   diff.diff,
-                  style: const TextStyle(fontFamily: 'monospace'),
+                  style: const TextStyle(
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: monoFontFallback,
+                  ),
                 ),
               ),
           ],

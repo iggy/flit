@@ -6,6 +6,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/tool_call.dart';
 import 'package:flit/presentation/chat/background_job_panel.dart';
 import 'package:flit/presentation/chat/collapse_footer.dart';
@@ -207,7 +208,11 @@ class _MonospaceBox extends StatelessWidget {
       ),
       child: SelectableText(
         text,
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        style: const TextStyle(
+          fontFamily: monoFontFamily,
+          fontFamilyFallback: monoFontFallback,
+          fontSize: 12,
+        ),
       ),
     );
   }

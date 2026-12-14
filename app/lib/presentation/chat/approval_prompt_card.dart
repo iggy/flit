@@ -7,6 +7,7 @@ library;
 import 'package:flit/application/chat/message_list_notifier.dart';
 import 'package:flit/application/providers.dart';
 import 'package:flit/core/errors/gateway_error.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/interactive_prompt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -109,7 +110,11 @@ class ApprovalPromptCard extends ConsumerWidget {
               ),
               child: SelectableText(
                 prompt.command,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                style: const TextStyle(
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: monoFontFallback,
+                  fontSize: 13,
+                ),
               ),
             ),
             const SizedBox(height: 8),

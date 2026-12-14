@@ -2,6 +2,7 @@
 library;
 
 import 'package:flit/application/slash/slash_providers.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/slash_command.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -155,7 +156,10 @@ class _SlashLauncherState extends ConsumerState<_SlashLauncher> {
       leading: const Icon(Icons.terminal),
       title: Text(
         command.command,
-        style: const TextStyle(fontFamily: 'monospace'),
+        style: const TextStyle(
+          fontFamily: monoFontFamily,
+          fontFamilyFallback: monoFontFallback,
+        ),
       ),
       subtitle: Text(command.description),
       onTap: () => _onCommandSelected(command),

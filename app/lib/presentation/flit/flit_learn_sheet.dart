@@ -5,6 +5,7 @@ library;
 
 import 'package:flit/application/flit/flit_providers.dart';
 import 'package:flit/core/errors/gateway_error.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/flit_learning.dart';
 import 'package:flit/domain/models/flit_session.dart';
 import 'package:flutter/material.dart';
@@ -222,7 +223,10 @@ class _FlitLearnSheetState extends ConsumerState<FlitLearnSheet> {
     final p = decided ?? proposal;
     final editing = _editing[p.id];
     final busy = _busy.contains(p.id);
-    final mono = theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace');
+    final mono = theme.textTheme.bodySmall?.copyWith(
+      fontFamily: monoFontFamily,
+      fontFamilyFallback: monoFontFallback,
+    );
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(

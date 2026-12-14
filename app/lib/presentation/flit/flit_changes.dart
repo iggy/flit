@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flit/application/flit/flit_git.dart';
 import 'package:flit/application/flit/flit_providers.dart';
 import 'package:flit/core/errors/gateway_error.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/flit_git.dart';
 import 'package:flit/domain/models/flit_session.dart';
 import 'package:flutter/material.dart';
@@ -413,8 +414,8 @@ class FlitFileStatusBadge extends StatelessWidget {
 }
 
 const TextStyle _mono = TextStyle(
-  fontFamily: 'monospace',
-  fontFamilyFallback: <String>['Courier New', 'Courier', 'monospace'],
+  fontFamily: monoFontFamily,
+  fontFamilyFallback: monoFontFallback,
   fontSize: 12.5,
   height: 1.35,
 );

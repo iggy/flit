@@ -1,5 +1,6 @@
 import 'package:flit/application/projects/project_facts_providers.dart';
 import 'package:flit/application/projects/projects_providers.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/project_facts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,9 +67,10 @@ class _ProjectFactsContent extends StatelessWidget {
         _SectionHeader(title: 'Root'),
         SelectableText(
           facts.root,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            fontFamily: monoFontFamily,
+            fontFamilyFallback: monoFontFallback,
+          ),
         ),
         const SizedBox(height: 16),
         if (facts.manifests.isNotEmpty) ...<Widget>[
@@ -148,9 +150,10 @@ class _CommandList extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   child: SelectableText(
                     cmd,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontFamily: monoFontFamily,
+                      fontFamilyFallback: monoFontFallback,
+                    ),
                   ),
                 ),
               ),
