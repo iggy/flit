@@ -15,7 +15,8 @@
 /// queue rather than just stopping the turn (see prompt_queue.dart).
 ///
 /// Key handling: Enter submits (when the field is effectively used
-/// single-line, the common chat case); Shift+Enter inserts a newline.
+/// single-line, the common chat case); Shift, Ctrl, Alt, or Cmd+Enter inserts
+/// a newline.
 library;
 
 import 'dart:async';
@@ -42,6 +43,7 @@ import 'package:flit/domain/models/command_dispatch.dart';
 import 'package:flit/domain/models/prompt_submit_status.dart';
 import 'package:flit/domain/models/slash_completion.dart';
 import 'package:flit/domain/models/steer_result.dart';
+import 'package:flit/presentation/common/newline_shortcuts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -154,7 +156,7 @@ class _ComposerState extends ConsumerState<Composer> {
     _focusNode.requestFocus();
   }
 
-  /// Enter → submit; Shift+Enter → let the editable insert a newline.
+  /// Enter → submit; with a modifier → [NewlineShortcuts] inserts a newline.
   /// The handler lives on the focus NODE so it runs before the editable's
   /// own Enter handling (which would otherwise consume the event).
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
@@ -162,11 +164,7 @@ class _ComposerState extends ConsumerState<Composer> {
         event.logicalKey != LogicalKeyboardKey.enter) {
       return KeyEventResult.ignored;
     }
-    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
-    final shiftHeld =
-        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
-        pressed.contains(LogicalKeyboardKey.shiftRight);
-    if (shiftHeld) {
+    if (newlineModifierHeld()) {
       return KeyEventResult.ignored;
     }
     _submit();
@@ -759,20 +757,22 @@ class _ComposerState extends ConsumerState<Composer> {
                 icon: const Icon(Icons.attach_file),
               ),
               Expanded(
-                child: TextField(
-                  key: composerFieldKey,
-                  controller: _controller,
-                  focusNode: _focusNode,
-                  enabled: liveId != null,
-                  minLines: 1,
-                  maxLines: 6,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: liveId == null
-                        ? 'No active session'
-                        : 'Message Hermes…',
+                child: NewlineShortcuts(
+                  child: TextField(
+                    key: composerFieldKey,
+                    controller: _controller,
+                    focusNode: _focusNode,
+                    enabled: liveId != null,
+                    minLines: 1,
+                    maxLines: 6,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: liveId == null
+                          ? 'No active session'
+                          : 'Message Hermes…',
+                    ),
                   ),
                 ),
               ),

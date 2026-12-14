@@ -12,6 +12,7 @@ import 'package:flit/domain/models/chat_message.dart';
 import 'package:flit/domain/models/flit_session.dart';
 import 'package:flit/presentation/chat/background_job_panel.dart';
 import 'package:flit/presentation/chat/message_bubble.dart';
+import 'package:flit/presentation/common/newline_shortcuts.dart';
 import 'package:flit/presentation/flit/flit_branch_controls.dart';
 import 'package:flit/presentation/flit/flit_call_status.dart';
 import 'package:flit/presentation/flit/flit_changes.dart';
@@ -846,20 +847,22 @@ class _Composer extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
           Expanded(
-            child: TextField(
-              controller: controller,
-              minLines: 1,
-              maxLines: 6,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => onSend(),
-              decoration: InputDecoration(
-                hintText: busy
-                    ? 'The agent is working; messages wait for its next step'
-                    : queued > 0
-                    ? 'Message flit (queued messages go first)'
-                    : 'Message flit',
-                border: const OutlineInputBorder(),
-                isDense: true,
+            child: NewlineShortcuts(
+              child: TextField(
+                controller: controller,
+                minLines: 1,
+                maxLines: 6,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => onSend(),
+                decoration: InputDecoration(
+                  hintText: busy
+                      ? 'The agent is working; messages wait for its next step'
+                      : queued > 0
+                      ? 'Message flit (queued messages go first)'
+                      : 'Message flit',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
             ),
           ),
