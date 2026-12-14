@@ -155,7 +155,10 @@ func (c *Catalog) refreshOne(ctx context.Context, p config.Provider) {
 	if p.Kind != "" && p.Kind != "auto" {
 		kind = Kind(p.Kind)
 	}
-	kind, list, err := c.discover(ctx, p, kind)
+	kind, list, skipped, err := c.discover(ctx, p, kind)
+	if skipped != nil {
+		c.log.Warn("model discovery skipped entries", "provider", p.Name, "err", skipped)
+	}
 	st.Kind, st.Refreshed = kind, time.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -173,16 +176,18 @@ func (c *Catalog) refreshOne(ctx context.Context, p config.Provider) {
 	c.status[p.Name] = st
 }
 
-func (c *Catalog) discover(ctx context.Context, p config.Provider, kind Kind) (Kind, []Model, error) {
+// discover queries one provider. skipped reports /models entries it could
+// not read when it could read others (see parseModels).
+func (c *Catalog) discover(ctx context.Context, p config.Provider, kind Kind) (_ Kind, _ []Model, skipped, err error) {
 	if kind == KindBedrock {
 		list, err := c.discoverBedrock(ctx, p)
-		return kind, list, err
+		return kind, list, nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
 	body, err := c.get(ctx, p, strings.TrimSuffix(p.BaseURL, "/")+"/models")
 	if err != nil {
-		return kind, nil, err
+		return kind, nil, nil, err
 	}
 	return parseModels(p.Name, p.BaseURL, kind, body)
 }

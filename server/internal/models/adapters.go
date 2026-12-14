@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -41,9 +42,12 @@ type rawModel struct {
 	TopProvider struct {
 		ContextLength int64 `json:"context_length"`
 	} `json:"top_provider"`
-	Reasoning *struct {
-		SupportedEfforts []string `json:"supported_efforts"`
-	} `json:"reasoning"`
+	Reasoning *reasoningField `json:"reasoning"`
+
+	// Plain OpenAI-style servers that say more than the bare minimum, such
+	// as loom: top-level modalities, a bool "reasoning" and its levels.
+	InputModalities          []string `json:"input_modalities"`
+	SupportedReasoningLevels []string `json:"supported_reasoning_levels"`
 
 	// llama.cpp (single model: meta; router mode: status.args).
 	Meta *struct {
@@ -62,6 +66,30 @@ type rawModel struct {
 		ContextWindow *int64          `json:"context_window"`
 		Capabilities  map[string]bool `json:"capabilities"`
 	} `json:"metadata"`
+}
+
+// reasoningField is an entry's "reasoning": OpenRouter's object, or a
+// plain bool from servers that only say whether the model reasons.
+type reasoningField struct {
+	Enabled          bool
+	SupportedEfforts []string `json:"supported_efforts"`
+}
+
+func (r *reasoningField) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return nil
+	}
+	if err := json.Unmarshal(b, &r.Enabled); err == nil {
+		return nil
+	}
+	var obj struct {
+		SupportedEfforts []string `json:"supported_efforts"`
+	}
+	if err := json.Unmarshal(b, &obj); err != nil {
+		return fmt.Errorf("reasoning: want a bool or an object, got %s", b)
+	}
+	r.Enabled, r.SupportedEfforts = true, obj.SupportedEfforts
+	return nil
 }
 
 type modelsResponse struct {
@@ -87,18 +115,38 @@ func detectKind(baseURL string, entries []rawModel) Kind {
 }
 
 // parseModels reads a /models response. kind "" means detect.
-func parseModels(provider, baseURL string, kind Kind, body []byte) (Kind, []Model, error) {
+//
+// An entry it can't read is skipped rather than failing the provider;
+// skipped then describes the first such entry and how many there were, so
+// the caller can log it. If no entry could be read, that is the error.
+func parseModels(provider, baseURL string, kind Kind, body []byte) (_ Kind, _ []Model, skipped, err error) {
 	var resp modelsResponse
 	if err := json.Unmarshal(body, &resp); err != nil {
-		return kind, nil, fmt.Errorf("read /models response: %w", err)
+		return kind, nil, nil, fmt.Errorf("read /models response: %w", err)
 	}
 	entries := make([]rawModel, 0, len(resp.Data))
-	for _, raw := range resp.Data {
+	var firstErr error
+	nSkipped := 0
+	for i, raw := range resp.Data {
 		var e rawModel
-		if err := json.Unmarshal(raw, &e); err != nil || e.ID == "" {
-			continue // skip entries we can't read rather than fail the provider
+		err := json.Unmarshal(raw, &e)
+		if err == nil && e.ID == "" {
+			err = errors.New("no id")
+		}
+		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("entry %d: %w", i, err)
+			}
+			nSkipped++
+			continue
 		}
 		entries = append(entries, e)
+	}
+	if nSkipped > 0 {
+		skipped = fmt.Errorf("skipped %d of %d /models entries; first: %w", nSkipped, len(resp.Data), firstErr)
+		if len(entries) == 0 {
+			return kind, nil, nil, skipped
+		}
 	}
 	if kind == "" {
 		kind = detectKind(baseURL, entries)
@@ -115,6 +163,15 @@ func parseModels(provider, baseURL string, kind Kind, body []byte) (Kind, []Mode
 			m.SupportsVision = slices.Contains(e.Architecture.InputModalities, "image")
 			if e.Reasoning != nil {
 				m.Efforts = effortLevels(e.Reasoning.SupportedEfforts)
+			}
+		case KindOpenAI:
+			// Nothing here is required; use what the server volunteers.
+			m.ContextLength = e.ContextLength
+			m.SupportsVision = slices.Contains(e.InputModalities, "image") ||
+				slices.Contains(e.Architecture.InputModalities, "image")
+			if e.Reasoning != nil && e.Reasoning.Enabled {
+				m.SupportsReasoning = true
+				m.Efforts = effortLevels(append(slices.Clone(e.SupportedReasoningLevels), e.Reasoning.SupportedEfforts...))
 			}
 		case KindLlamaCpp:
 			llamaCpp(&m, e)
@@ -137,7 +194,7 @@ func parseModels(provider, baseURL string, kind Kind, body []byte) (Kind, []Mode
 		}
 		out = append(out, m)
 	}
-	return kind, out, nil
+	return kind, out, skipped, nil
 }
 
 // effortRank orders the effort levels providers are known to name, least
