@@ -7,6 +7,7 @@ library;
 import 'package:flit/application/flit/flit_cron.dart';
 import 'package:flit/application/flit/flit_providers.dart';
 import 'package:flit/core/errors/gateway_error.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/flit_cron.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -490,7 +491,10 @@ class _PrecheckTile extends StatelessWidget {
         job.precheck,
         maxLines: 4,
         overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontFamily: monoFontFamily,
+          fontFamilyFallback: monoFontFallback,
+        ),
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,7 +507,8 @@ class _PrecheckTile extends StatelessWidget {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: monoFontFallback,
               ),
             ),
         ],

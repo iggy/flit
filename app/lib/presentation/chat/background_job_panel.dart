@@ -2,6 +2,7 @@
 /// cancel button, shown under the call's card header.
 library;
 
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/background_job.dart';
 import 'package:flutter/material.dart';
 
@@ -156,7 +157,11 @@ class _BackgroundJobPanelState extends State<BackgroundJobPanel> {
               ),
               child: SelectableText(
                 output,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                style: const TextStyle(
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: monoFontFallback,
+                  fontSize: 12,
+                ),
               ),
             ),
           ),

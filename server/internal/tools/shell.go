@@ -20,7 +20,9 @@ const shellKeep = 1 << 20
 var shellTool = Tool{
 	Name: "shell",
 	Description: "Run a shell command (sh -c on Unix, cmd /C on Windows) and return its combined stdout and stderr " +
-		"and exit code. Some commands need the user's approval first. Long output is cut to its start and end.",
+		"and exit code. The command starts in the working directory (or workdir), in a new shell each call, so a cd " +
+		"doesn't carry over to the next one; don't start commands with cd into the working directory. " +
+		"Some commands need the user's approval first. Long output is cut to its start and end.",
 	Schema: shellSchema,
 	Run: func(ctx context.Context, env *Env, raw json.RawMessage) Result {
 		var a shellArgs
@@ -41,7 +43,7 @@ var shellTool = Tool{
 		check := CheckShell(a.Command, Rules{Shell: env.Shell, Session: env.SessionAllowed, Yolo: env.Yolo})
 		var assessed string
 		if check.Decision == Ask && env.Assess != nil {
-			switch v := env.Assess(ctx, a.Command, rel(env.Dir, dir)); v.Verdict {
+			switch v := env.Assess(ctx, a.Command, dir); v.Verdict {
 			case VerdictSafe:
 				check.Decision = Allow
 			case VerdictBlock:
@@ -85,7 +87,7 @@ var shellTool = Tool{
 // shellSchema is the shell tools' arguments.
 const shellSchema = `{"type":"object","properties":{
 "command":{"type":"string","description":"The command line"},
-"workdir":{"type":"string","description":"Directory to run in, relative to the working directory (default .)"},
+"workdir":{"type":"string","description":"Directory to run in, relative to the working directory (default .). Use this instead of starting the command with cd"},
 "timeout_seconds":{"type":"integer","description":"Kill the command after this many seconds (default from config)"}
 },"required":["command"]}`
 
@@ -93,7 +95,7 @@ const shellSchema = `{"type":"object","properties":{
 // background jobs.
 const shellJobSchema = `{"type":"object","properties":{
 "command":{"type":"string","description":"The command line"},
-"workdir":{"type":"string","description":"Directory to run in, relative to the working directory (default .)"},
+"workdir":{"type":"string","description":"Directory to run in, relative to the working directory (default .). Use this instead of starting the command with cd"},
 "timeout_seconds":{"type":"integer","description":"Kill the command after this many seconds (default from config)"},
 "background":{"type":"boolean","description":"Start it as a background job and return its id at once, for servers, watchers and long builds (default false)"}
 },"required":["command"]}`

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flit/application/billing/billing_providers.dart';
 import 'package:flit/application/sessions/active_session.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/billing_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -845,9 +846,10 @@ class _StepUpVerificationListener extends ConsumerWidget {
             const SizedBox(height: 8),
             SelectableText(
               verification.verificationUrl,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: monoFontFallback,
+              ),
             ),
             const SizedBox(height: 12),
             const Text('Enter this code:'),
@@ -858,7 +860,8 @@ class _StepUpVerificationListener extends ConsumerWidget {
                   verification.userCode,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.bold,
-                    fontFamily: 'monospace',
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: monoFontFallback,
                   ),
                 ),
                 const SizedBox(width: 8),

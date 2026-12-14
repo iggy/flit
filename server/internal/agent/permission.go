@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -28,6 +29,8 @@ Rate the command:
 - "ask": the user should decide: it deletes or overwrites things, touches files outside the project, changes git history or remotes, installs software system-wide, sends data over the network, starts long-running services, or you aren't sure.
 - "block": it is clearly destructive or malicious: wiping disks or home directories, exfiltrating secrets or credentials, disabling security, fork bombs, piping downloaded scripts into a shell from unknown sources.
 
+The project directory and everything under it are inside the project. The message says which directory the command starts in and where each cd in it goes; a cd into the project directory or below it is harmless by itself, so judge what the command does there. Each command runs in a new shell, so a cd doesn't carry over to later commands.
+
 Answer with only a JSON object, no other text: {"verdict": "safe" | "ask" | "block", "reason": "<one short sentence>"}`
 
 // assessor returns the safety check for shell commands in this turn, or
@@ -42,11 +45,11 @@ func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendE
 	if !ok {
 		return nil
 	}
-	return func(ctx context.Context, command, workdir string) tools.Assessment {
+	return func(ctx context.Context, command, dir string) tools.Assessment {
 		info := s.snapshot()
 		ctx, cancel := context.WithTimeout(ctx, permissionTimeout)
 		defer cancel()
-		user := fmt.Sprintf("Project directory: %s\nWorking directory for the command: %s\nCommand:\n%s", info.WorkingDir, workdir, command)
+		user := permissionMessage(info.WorkingDir, dir, command)
 		req := llm.Request{
 			Model:    task.Model,
 			Messages: []llm.Message{{Role: "system", Content: permissionPrompt}, {Role: "user", Content: user}},
@@ -80,6 +83,45 @@ func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendE
 		}
 		return a
 	}
+}
+
+// permissionMessage is what the safety check is told about a command that
+// starts in dir: absolute paths, whether they are in the project, and where
+// each cd goes, so the model doesn't have to work that out.
+func permissionMessage(project, dir, command string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Project directory: %s\n", project)
+	fmt.Fprintf(&b, "The command starts in: %s (%s)\n", dir, placeOf(project, dir, tools.Within(project, dir)))
+	if cds := tools.CdTargets(command, dir, project); len(cds) > 0 {
+		b.WriteString("Directory changes in the command:\n")
+		for _, cd := range cds {
+			arg := cd.Arg
+			switch {
+			case cd.Dir == "" && arg == "":
+				b.WriteString("- cd (to a variable or the home directory): only known when it runs\n")
+			case cd.Dir == "":
+				fmt.Fprintf(&b, "- cd %s: only known when it runs\n", arg)
+			case cd.Inside:
+				fmt.Fprintf(&b, "- cd %s: %s (%s)\n", arg, cd.Dir, placeOf(project, cd.Dir, true))
+			case tools.Within(project, cd.Dir):
+				fmt.Fprintf(&b, "- cd %s: most likely %s (inside the project unless an earlier cd didn't take effect)\n", arg, cd.Dir)
+			default:
+				fmt.Fprintf(&b, "- cd %s: %s (outside the project)\n", arg, cd.Dir)
+			}
+		}
+	}
+	fmt.Fprintf(&b, "Command:\n%s", command)
+	return b.String()
+}
+
+func placeOf(project, dir string, inside bool) string {
+	switch {
+	case filepath.Clean(dir) == filepath.Clean(project):
+		return "the project directory"
+	case inside:
+		return "inside the project"
+	}
+	return "outside the project"
 }
 
 var jsonObject = regexp.MustCompile(`(?s)\{.*\}`)

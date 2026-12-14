@@ -3,6 +3,7 @@
 /// wrote.
 library;
 
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flutter/material.dart';
 
 /// Key prefix of a notice (`${key}<message id>`).
@@ -74,7 +75,11 @@ class _FlitJobNoticeViewState extends State<FlitJobNoticeView> {
               if (_expanded)
                 SelectableText(
                   widget.text,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  style: const TextStyle(
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: monoFontFallback,
+                    fontSize: 12,
+                  ),
                 )
               else
                 for (final s in summaries)

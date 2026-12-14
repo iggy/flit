@@ -34,8 +34,9 @@ type Env struct {
 	// Yolo runs every shell command no deny rule matches.
 	Yolo bool
 	// Assess rates a shell command the rules would ask about, before the
-	// user is asked (the permission task's model). Nil means no rating.
-	Assess func(ctx context.Context, command, workdir string) Assessment
+	// user is asked (the permission task's model). dir is the absolute
+	// directory the command starts in. Nil means no rating.
+	Assess func(ctx context.Context, command, dir string) Assessment
 	// Todo receives the agent's task list whenever the todo tool changes
 	// it. May be nil.
 	Todo func([]TodoItem)

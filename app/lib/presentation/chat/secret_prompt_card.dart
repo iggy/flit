@@ -6,6 +6,7 @@ library;
 import 'package:flit/application/chat/message_list_notifier.dart';
 import 'package:flit/application/providers.dart';
 import 'package:flit/core/errors/gateway_error.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/interactive_prompt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,7 +108,8 @@ class _SecretPromptCardState extends ConsumerState<SecretPromptCard> {
               widget.prompt.envVar,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSecondaryContainer,
-                fontFamily: 'monospace',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: monoFontFallback,
               ),
             ),
             const SizedBox(height: 8),

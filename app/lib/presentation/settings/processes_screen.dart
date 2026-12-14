@@ -2,6 +2,7 @@
 library;
 
 import 'package:flit/application/processes/process_providers.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/background_process.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -181,12 +182,8 @@ class _ProcessTileState extends State<_ProcessTile> {
               child: SelectableText(
                 widget.process.outputTail!,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                  fontFamilyFallback: const <String>[
-                    'Courier New',
-                    'Courier',
-                    'monospace',
-                  ],
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: monoFontFallback,
                 ),
               ),
             ),
@@ -336,12 +333,8 @@ class _ShellExecConsoleState extends State<_ShellExecConsole> {
                     SelectableText(
                       widget.execResult!.stdout,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        fontFamilyFallback: const <String>[
-                          'Courier New',
-                          'Courier',
-                          'monospace',
-                        ],
+                        fontFamily: monoFontFamily,
+                        fontFamilyFallback: monoFontFallback,
                       ),
                     ),
                   ],
@@ -357,12 +350,8 @@ class _ShellExecConsoleState extends State<_ShellExecConsole> {
                     SelectableText(
                       widget.execResult!.stderr,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        fontFamilyFallback: const <String>[
-                          'Courier New',
-                          'Courier',
-                          'monospace',
-                        ],
+                        fontFamily: monoFontFamily,
+                        fontFamilyFallback: monoFontFallback,
                         color: theme.colorScheme.error,
                       ),
                     ),

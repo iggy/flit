@@ -2,6 +2,7 @@
 library;
 
 import 'package:flit/application/browser/browser_providers.dart';
+import 'package:flit/core/theme/mono_font.dart';
 import 'package:flit/domain/models/browser_status.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -126,12 +127,8 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
                         child: Text(
                           status.url!,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontFamily: 'monospace',
-                            fontFamilyFallback: const <String>[
-                              'Courier New',
-                              'Courier',
-                              'monospace',
-                            ],
+                            fontFamily: monoFontFamily,
+                            fontFamilyFallback: monoFontFallback,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -225,12 +222,8 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
               child: Text(
                 line.message,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                  fontFamilyFallback: const <String>[
-                    'Courier New',
-                    'Courier',
-                    'monospace',
-                  ],
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: monoFontFallback,
                   color: isError ? theme.colorScheme.error : null,
                 ),
               ),
@@ -336,12 +329,8 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
                 Text(
                   task.taskId,
                   style: theme.textTheme.labelMedium?.copyWith(
-                    fontFamily: 'monospace',
-                    fontFamilyFallback: const <String>[
-                      'Courier New',
-                      'Courier',
-                      'monospace',
-                    ],
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: monoFontFallback,
                   ),
                 ),
                 const SizedBox(width: 8.0),
@@ -388,12 +377,8 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
                         child: Text(
                           line.text,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            fontFamily: 'monospace',
-                            fontFamilyFallback: const <String>[
-                              'Courier New',
-                              'Courier',
-                              'monospace',
-                            ],
+                            fontFamily: monoFontFamily,
+                            fontFamilyFallback: monoFontFallback,
                             color: isError ? theme.colorScheme.error : null,
                           ),
                         ),
