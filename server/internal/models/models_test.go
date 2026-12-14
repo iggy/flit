@@ -36,6 +36,8 @@ const (
  {"id":"embed","object":"model","owned_by":"openai","metadata":{"capabilities":{"embedding":true}}}
 ]}`
 	plainOpenAI = `{"object":"list","data":[{"id":"m1","object":"model","owned_by":"someone"}]}`
+	// loom: OpenAI-style, with a bool "reasoning" and extra fields.
+	loom = `{"object":"list","data":[{"object":"model","id":"Inkling-2-Mini","created":1797142385,"owned_by":"local","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"input_modalities":["text","image"],"output_modalities":["text"],"reasoning":true,"supported_reasoning_levels":["none","minimal","low","medium","high","xhigh","max"],"default_reasoning_level":"high","context_length":262144,"limits":{"max_output_tokens":262144,"default_output_tokens":65536},"loom":{"kind":"text","endpoint":"/v1/chat/completions"}}]}`
 )
 
 func byID(ms []Model) map[string]Model {
@@ -47,7 +49,7 @@ func byID(ms []Model) map[string]Model {
 }
 
 func TestAdapters(t *testing.T) {
-	kind, ms, err := parseModels("p", "http://x/v1", "", []byte(llamaRouter))
+	kind, ms, _, err := parseModels("p", "http://x/v1", "", []byte(llamaRouter))
 	if err != nil || kind != KindLlamaCpp {
 		t.Fatalf("router: %v %v", kind, err)
 	}
@@ -59,12 +61,12 @@ func TestAdapters(t *testing.T) {
 		t.Errorf("router tiny (32768 over 4 slots) = %+v", tiny)
 	}
 
-	kind, ms, _ = parseModels("p", "http://x/v1", "", []byte(llamaSingle))
+	kind, ms, _, _ = parseModels("p", "http://x/v1", "", []byte(llamaSingle))
 	if kind != KindLlamaCpp || ms[0].ContextLength != 131072 || !ms[0].SupportsTools {
 		t.Errorf("single llama.cpp: %v %+v", kind, ms)
 	}
 
-	kind, ms, _ = parseModels("p", "https://openrouter.ai/api/v1", "", []byte(openRouter))
+	kind, ms, _, _ = parseModels("p", "https://openrouter.ai/api/v1", "", []byte(openRouter))
 	m = byID(ms)
 	if kind != KindOpenRouter || m["anthropic/x"].ContextLength != 200000 || !m["anthropic/x"].SupportsTools ||
 		!m["anthropic/x"].SupportsReasoning || !m["anthropic/x"].SupportsVision || m["anthropic/x"].DisplayName != "X" {
@@ -80,23 +82,62 @@ func TestAdapters(t *testing.T) {
 		t.Errorf("openrouter z efforts = %v", z.Efforts)
 	}
 
-	kind, ms, _ = parseModels("p", "http://gw/v1", "", []byte(goModel))
+	kind, ms, _, _ = parseModels("p", "http://gw/v1", "", []byte(goModel))
 	m = byID(ms)
 	if kind != KindGoModel || m["gpt-x"].ContextLength != 400000 || !m["gpt-x"].SupportsTools || m["gpt-x"].DisplayName != "GPT X" {
 		t.Errorf("gomodel = %v %+v", kind, m["gpt-x"])
 	}
 
-	kind, ms, _ = parseModels("p", "http://x/v1", "", []byte(plainOpenAI))
+	kind, ms, _, _ = parseModels("p", "http://x/v1", "", []byte(plainOpenAI))
 	if kind != KindOpenAI || ms[0].ContextLength != 0 || ms[0].SupportsTools {
 		t.Errorf("plain = %v %+v", kind, ms)
 	}
 
 	// An explicit kind wins over detection.
-	if kind, _, _ := parseModels("p", "http://x/v1", KindOpenAI, []byte(llamaRouter)); kind != KindOpenAI {
+	if kind, _, _, _ := parseModels("p", "http://x/v1", KindOpenAI, []byte(llamaRouter)); kind != KindOpenAI {
 		t.Errorf("explicit kind ignored: %v", kind)
 	}
-	if _, _, err := parseModels("p", "", "", []byte("not json")); err == nil {
+	if _, _, _, err := parseModels("p", "", "", []byte("not json")); err == nil {
 		t.Error("bad JSON accepted")
+	}
+}
+
+func TestLoomModels(t *testing.T) {
+	for _, kind := range []Kind{"", KindOpenAI} {
+		got, ms, skipped, err := parseModels("loom", "http://x/v1", kind, []byte(loom))
+		if err != nil || skipped != nil || got != KindOpenAI || len(ms) != 1 {
+			t.Fatalf("kind %q: got %v %+v skipped=%v err=%v", kind, got, ms, skipped, err)
+		}
+		m := ms[0]
+		want := []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+		if m.ID != "Inkling-2-Mini" || m.ContextLength != 262144 || !m.SupportsReasoning || !m.SupportsVision || !slices.Equal(m.Efforts, want) {
+			t.Errorf("kind %q: %+v", kind, m)
+		}
+	}
+	// reasoning:false is no reasoning.
+	_, ms, _, _ := parseModels("p", "http://x/v1", KindOpenAI, []byte(`{"data":[{"id":"a","reasoning":false}]}`))
+	if len(ms) != 1 || ms[0].SupportsReasoning || len(ms[0].Efforts) != 0 {
+		t.Errorf("reasoning:false = %+v", ms)
+	}
+}
+
+func TestSkippedEntries(t *testing.T) {
+	// One bad entry among good ones: keep the good, report the bad.
+	_, ms, skipped, err := parseModels("p", "http://x/v1", KindOpenAI, []byte(`{"data":[{"id":"a"},{"id":"b","reasoning":"yes"},{"object":"model"}]}`))
+	if err != nil || len(ms) != 1 || skipped == nil {
+		t.Fatalf("partial: %+v skipped=%v err=%v", ms, skipped, err)
+	}
+	if !strings.Contains(skipped.Error(), "skipped 2 of 3") || !strings.Contains(skipped.Error(), "entry 1") {
+		t.Errorf("skipped = %v", skipped)
+	}
+	// Nothing readable: the provider fails, so its status says why.
+	_, ms, _, err = parseModels("p", "http://x/v1", KindOpenAI, []byte(`{"data":[{"id":"b","reasoning":"yes"}]}`))
+	if err == nil || len(ms) != 0 {
+		t.Errorf("all bad: %+v err=%v", ms, err)
+	}
+	// An empty list is not an error.
+	if _, _, skipped, err := parseModels("p", "http://x/v1", KindOpenAI, []byte(`{"data":[]}`)); err != nil || skipped != nil {
+		t.Errorf("empty: skipped=%v err=%v", skipped, err)
 	}
 }
 
