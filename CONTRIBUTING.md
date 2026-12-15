@@ -106,7 +106,7 @@ All commands run from [`app/`](app/):
 cd app
 export PATH="$HOME/flutter/bin:$PATH"
 flutter pub get
-dart run build_runner build --delete-conflicting-outputs   # codegen (freezed/json/riverpod)
+dart run build_runner build   # codegen (freezed/json/riverpod)
 flutter analyze                                            # must stay clean
 flutter test
 flutter run -d linux

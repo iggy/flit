@@ -63,6 +63,13 @@ final class _Repo extends Fake implements FlitRepository {
   }
 }
 
+/// The menu item showing [text]. CheckedPopupMenuItem puts its label under
+/// an IgnorePointer, so tapping the label's own centre never hits it.
+Finder checkedItem(String text) => find.ancestor(
+  of: find.text(text),
+  matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
+);
+
 void main() {
   Future<(_Repo, GoRouter)> pump(
     WidgetTester tester, {
@@ -160,7 +167,7 @@ void main() {
     // Scratch has no directory, so no worktree option.
     expect(find.text('A git worktree per session'), findsNothing);
 
-    await tester.tap(find.text('Include in exports'));
+    await tester.tap(checkedItem('Include in exports'));
     await tester.pumpAndSettle();
     expect(repo.calls, <String>['export scratch false']);
     // Still on the open session.

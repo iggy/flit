@@ -105,7 +105,8 @@ else
   rm -rf "$RPM_ROOT"
   mkdir -p "$RPM_ROOT"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 
-  # The staged FHS tree is copied verbatim into the buildroot by %install.
+  # %install copies the staged FHS tree (usr/ only: DEBIAN/ is dpkg
+  # metadata, and rpmbuild fails on files the spec doesn't list).
   STAGE_ABS="$(cd "$STAGE" && pwd)"
 
   cat > "$RPM_ROOT/SPECS/$APP_NAME.spec" <<EOF
@@ -124,7 +125,8 @@ Also connects to Hermes Agent gateways.
 %build
 %install
 rm -rf %{buildroot}
-cp -r $STAGE_ABS/. %{buildroot}/
+mkdir -p %{buildroot}
+cp -r $STAGE_ABS/usr %{buildroot}/
 chmod -R u+w %{buildroot}
 
 %clean
@@ -138,9 +140,15 @@ rm -rf %{buildroot}
 /usr/share/doc/$APP_NAME
 EOF
 
-  rpmbuild --define "_topdir $PWD/$RPM_ROOT" -bb "$PWD/$RPM_ROOT/SPECS/$APP_NAME.spec" >/dev/null 2>&1 \
-    && cp "$RPM_ROOT"/RPMS/x86_64/*.rpm "$OUT_DIR/${APP_NAME}-${VERSION}-1.x86_64.rpm" \
-    || echo "Warning: rpmbuild failed; check the SPEC and buildroot layout." >&2
+  # Keep the log quiet on success, but show it and fail the build if
+  # rpmbuild fails, so CI can't go green without an RPM.
+  RPM_LOG="$RPM_ROOT/rpmbuild.log"
+  if ! rpmbuild --define "_topdir $PWD/$RPM_ROOT" -bb "$PWD/$RPM_ROOT/SPECS/$APP_NAME.spec" >"$RPM_LOG" 2>&1; then
+    tail -n 40 "$RPM_LOG" >&2
+    echo "Error: rpmbuild failed (full log: $RPM_LOG)." >&2
+    exit 1
+  fi
+  cp "$RPM_ROOT"/RPMS/x86_64/*.rpm "$OUT_DIR/${APP_NAME}-${VERSION}-1.x86_64.rpm"
 fi
 
 echo ""

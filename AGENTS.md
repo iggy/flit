@@ -127,7 +127,7 @@ cd app
 export PATH="$HOME/flutter/bin:$PATH"
 
 flutter pub get                                          # or: task pub-get
-dart run build_runner build --delete-conflicting-outputs # REQUIRED codegen; see below
+dart run build_runner build # REQUIRED codegen; see below
 flutter analyze                                          # task analyze — MUST stay clean
 flutter test                                             # task test  (append -- --name foo)
 flutter test test/path/to/one_test.dart                  # single file
@@ -143,7 +143,7 @@ Override build mode with `BUILD_MODE=debug task ...` (default `release`).
 and `*.freezed.dart` files that sit next to their sources (e.g.
 `session_dtos.g.dart`, `gateway_event_parser.freezed.dart`). After editing any
 DTO, freezed union, or annotated provider you **must** re-run
-`dart run build_runner build --delete-conflicting-outputs` or analyze/test will
+`dart run build_runner build` or analyze/test will
 fail on missing generated parts. Generated files are excluded from lints.
 
 ### Architecture: four layers, dependencies point DOWN only
