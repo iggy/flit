@@ -109,6 +109,13 @@ final class _Repo extends Fake implements FlitRepository {
   }
 }
 
+/// The menu item showing [text]. CheckedPopupMenuItem puts its label under
+/// an IgnorePointer, so tapping the label's own centre never hits it.
+Finder checkedItem(String text) => find.ancestor(
+  of: find.text(text),
+  matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
+);
+
 void main() {
   late _Repo repo;
   late ProviderContainer container;
@@ -142,7 +149,7 @@ void main() {
     await tester.tap(find.text('All projects'));
     await tester.pumpAndSettle();
     expect(find.text('/src/app · 1 sessions'), findsOneWidget);
-    await tester.tap(find.text('app'));
+    await tester.tap(checkedItem('app'));
     await tester.pumpAndSettle();
     expect(container.read(flitSelectedProjectProvider), 'p1');
     expect(repo.calls, contains('list:p1'));
@@ -210,13 +217,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Project options'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Include in exports'));
+    await tester.tap(checkedItem('Include in exports'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('export:p1:false'));
 
     await tester.tap(find.byTooltip('Project options'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('A git worktree per session'));
+    await tester.tap(checkedItem('A git worktree per session'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('worktrees:p1:true'));
   });
