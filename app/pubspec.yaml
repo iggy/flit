@@ -67,7 +67,7 @@ dependencies:
   # Playback of /api/audio/speak output (P7-06 rework).
   audioplayers: 6.8.1
   # Temp files for TTS clips (promoted from transitive for direct import).
-  path_provider: 2.1.6
+  path_provider: 2.1.7
   # flit server backend (M2): the generated flit.v1 Connect client lives in
   # ../proto/dart; connectrpc/protobuf/fixnum are its runtime. Pins match
   # proto/dart/pubspec.yaml — bump them together.
