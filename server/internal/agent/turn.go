@@ -751,12 +751,7 @@ func (s *session) recordCall(info store.Session, turnID, msgID string, role *rol
 		if res.Usage != nil {
 			c.Usage, _ = json.Marshal(res.Usage)
 		}
-		c.Metrics, _ = json.Marshal(map[string]any{
-			"time_to_first_token_ms":       res.Metrics.TimeToFirstToken.Milliseconds(),
-			"prompt_tokens_per_second":     res.Metrics.PromptPerSecond,
-			"generation_tokens_per_second": res.Metrics.GenerationPerSecond,
-			"source":                       res.Metrics.Source,
-		})
+		c.Metrics = metricsJSON(res.Metrics)
 	}
 	if callErr != nil {
 		c.Error = callErr.Error()

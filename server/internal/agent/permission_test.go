@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"strings"
@@ -73,7 +74,8 @@ func TestPermissionCheck(t *testing.T) {
 		return llmtest.Response{Chunks: llmtest.Text(`{"verdict": "` + v + `", "reason": "` + reason + `"}`)}
 	}
 	h.llm.Push(
-		shellCall("echo checked"), verdict("safe", "just prints"),
+		shellCall("echo checked"),
+		llmtest.Response{Chunks: append(verdict("safe", "just prints").Chunks, llmtest.Finish("stop"), llmtest.Timings(900, 50))},
 		shellCall("echo blocked"), verdict("block", "looks evil"),
 		shellCall("echo plain"), // allowed: no check
 		llmtest.Response{Chunks: llmtest.Text("done")},
@@ -111,16 +113,29 @@ func TestPermissionCheck(t *testing.T) {
 		t.Fatalf("requests %+v", reqs)
 	}
 
-	// The check's model calls are recorded as task "permission".
+	// The check's model calls are recorded as task "permission", with how
+	// fast they were.
 	var tasks []string
+	var metrics []json.RawMessage
 	if err := h.st.ExportModelCalls(context.Background(), store.ExportFilter{}, func(c store.ExportCall) error {
 		tasks = append(tasks, c.Task)
+		if c.Task == "permission" {
+			metrics = append(metrics, c.Metrics)
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(tasks, ",") != "chat,permission,chat,permission,chat,chat" {
 		t.Fatalf("recorded tasks %q", tasks)
+	}
+	var m struct {
+		Prompt float64 `json:"prompt_tokens_per_second"`
+		Gen    float64 `json:"generation_tokens_per_second"`
+		Source string  `json:"source"`
+	}
+	if err := json.Unmarshal(metrics[0], &m); err != nil || m.Prompt != 900 || m.Gen != 50 || m.Source != "llama.cpp" {
+		t.Fatalf("permission call metrics = %s (%v)", metrics[0], err)
 	}
 }
 

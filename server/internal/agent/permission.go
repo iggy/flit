@@ -199,6 +199,7 @@ func (s *session) recordTaskCall(info store.Session, turnID, callID, kind string
 		if res.Usage != nil {
 			c.Usage, _ = json.Marshal(res.Usage)
 		}
+		c.Metrics = metricsJSON(res.Metrics)
 	}
 	if callErr != nil {
 		c.Error, c.FinishReason = callErr.Error(), "error"
@@ -207,6 +208,17 @@ func (s *session) recordTaskCall(info store.Session, turnID, callID, kind string
 	if err := s.m.store.RecordModelCall(context.Background(), c, messages, toolsJSON); err != nil {
 		s.m.log.Warn("record model call", "task", kind, "session", info.ID, "err", err)
 	}
+}
+
+// metricsJSON is how fast a call was, as stored with the model call.
+func metricsJSON(m llm.Metrics) json.RawMessage {
+	b, _ := json.Marshal(map[string]any{
+		"time_to_first_token_ms":       m.TimeToFirstToken.Milliseconds(),
+		"prompt_tokens_per_second":     m.PromptPerSecond,
+		"generation_tokens_per_second": m.GenerationPerSecond,
+		"source":                       m.Source,
+	})
+	return b
 }
 
 // applyReasoning sets how much the model thinks. effort is "off", a level
