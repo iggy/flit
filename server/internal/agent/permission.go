@@ -49,11 +49,7 @@ func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendE
 		info := s.snapshot()
 		ctx, cancel := context.WithTimeout(ctx, permissionTimeout)
 		defer cancel()
-		user := permissionMessage(info.WorkingDir, dir, command)
-		req := llm.Request{
-			Model:    task.Model,
-			Messages: []llm.Message{{Role: "system", Content: permissionPrompt}, {Role: "user", Content: user}},
-		}
+		req := llm.Request{Model: task.Model, Messages: PermissionMessages(info.WorkingDir, dir, command)}
 		s.m.applyReasoning(&req, task.Provider, task.Model, task.Effort)
 		header, err := provider.Header()
 		var res *llm.Result
@@ -84,6 +80,16 @@ func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendE
 		return a
 	}
 }
+
+// PermissionMessages is the conversation the safety check sends for a
+// command that starts in dir, for evaluating permission models
+// (cmd/permeval) against exactly what flit sends.
+func PermissionMessages(project, dir, command string) []llm.Message {
+	return []llm.Message{{Role: "system", Content: permissionPrompt}, {Role: "user", Content: permissionMessage(project, dir, command)}}
+}
+
+// ParsePermissionVerdict reads a safety check answer the way flit does.
+func ParsePermissionVerdict(text string) tools.Assessment { return parseVerdict(text) }
 
 // permissionMessage is what the safety check is told about a command that
 // starts in dir: absolute paths, whether they are in the project, and where
