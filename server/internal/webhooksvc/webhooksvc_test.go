@@ -284,3 +284,54 @@ func TestFailedDeliveryRunsAgain(t *testing.T) {
 		t.Fatalf("runs %+v", runs)
 	}
 }
+
+func TestScanLogsHookFileChanges(t *testing.T) {
+	dir := t.TempDir()
+	var buf strings.Builder
+	s := &Service{Dir: func() string { return dir }, Log: slog.New(slog.NewTextHandler(&buf, nil))}
+	write := func(name, events string, mod time.Time) {
+		t.Helper()
+		p := filepath.Join(dir, name+".md")
+		if err := os.WriteFile(p, []byte("---\nsource: github\nsecret: x\nevents: "+events+"\n---\nDo it.\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mod, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(want ...string) {
+		t.Helper()
+		got := buf.String()
+		buf.Reset()
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Errorf("log %q: want it to mention %q", got, w)
+			}
+		}
+		if len(want) == 0 && got != "" {
+			t.Errorf("log %q: want nothing", got)
+		}
+	}
+	t0 := time.Now().Add(-time.Hour)
+
+	write("a", "[push]", t0)
+	seen := s.scan(nil, "")
+	expect(`msg="webhook ready" hook=a`)
+
+	seen = s.scan(seen, "")
+	expect()
+
+	write("b", "{bad: map}", t0)
+	seen = s.scan(seen, "")
+	expect(`webhook file has errors`, `hook=b`)
+
+	write("b", `"*"`, t0.Add(time.Minute))
+	seen = s.scan(seen, "")
+	expect(`webhook file changed; ready`, `hook=b`)
+
+	if err := os.Remove(filepath.Join(dir, "a.md")); err != nil {
+		t.Fatal(err)
+	}
+	s.scan(seen, "")
+	expect(`msg="webhook file removed" hook=a`)
+}
