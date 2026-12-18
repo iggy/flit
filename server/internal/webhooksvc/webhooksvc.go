@@ -107,18 +107,92 @@ func (s *Service) Start(ctx context.Context) error {
 	if n > 0 {
 		s.Log.Warn("webhook runs left unfinished by the last flit marked failed", "runs", n)
 	}
-	hooks, err := webhook.List(s.Dir())
-	if err != nil {
-		s.Log.Error("read webhooks directory", "dir", s.Dir(), "err", err)
+	seen := s.scan(nil, "")
+	go s.watch(ctx, seen)
+	return nil
+}
+
+// pollEvery is how often the webhooks directory is checked for changes.
+const pollEvery = 30 * time.Second
+
+// fileStamp is what scan compares to tell a hook file changed.
+type fileStamp struct {
+	mod  time.Time
+	size int64
+}
+
+// watch logs hook files as they are added, changed (with their errors, if
+// any) and removed, until ctx ends, so a mistake in one shows up without
+// a restart or a delivery.
+func (s *Service) watch(ctx context.Context, seen map[string]fileStamp) {
+	dir := s.Dir()
+	t := time.NewTicker(pollEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if d := s.Dir(); d != dir {
+			s.Log.Info("webhooks directory changed", "dir", d)
+			dir, seen = d, nil
+		}
+		seen = s.scan(seen, dir)
 	}
-	for _, h := range hooks {
-		if h.Err != nil {
-			s.Log.Warn("webhook file has errors; it won't take deliveries", "hook", h.Name, "path", h.Path, "err", h.Err)
+}
+
+// scan reads the webhooks directory and logs each hook that is new or
+// changed since prev (nil: log every hook) and each that is gone. It
+// returns what it saw, for the next scan.
+func (s *Service) scan(prev map[string]fileStamp, dir string) map[string]fileStamp {
+	if dir == "" {
+		dir = s.Dir()
+	}
+	first := prev == nil
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		if first {
+			s.Log.Error("read webhooks directory", "dir", dir, "err", err)
+			return map[string]fileStamp{}
+		}
+		return prev
+	}
+	now := map[string]fileStamp{}
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !strings.HasSuffix(n, ".md") || strings.HasPrefix(n, ".") {
 			continue
 		}
-		s.Log.Info("webhook ready", "hook", h.Name, "url", s.URL(h.Name), "events", strings.Join(h.Events, ","))
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		name := strings.TrimSuffix(n, ".md")
+		st := fileStamp{fi.ModTime(), fi.Size()}
+		now[name] = st
+		if old, ok := prev[name]; ok && old == st {
+			continue
+		}
+		verb := "webhook ready"
+		if _, ok := prev[name]; ok {
+			verb = "webhook file changed; ready"
+		} else if !first {
+			verb = "webhook file added; ready"
+		}
+		h := webhook.Load(filepath.Join(dir, n))
+		if h.Err != nil {
+			s.Log.Warn("webhook file has errors; it won't take deliveries", "hook", name, "path", h.Path, "err", h.Err)
+			continue
+		}
+		s.Log.Info(verb, "hook", h.Name, "url", s.URL(h.Name), "events", strings.Join(h.Events, ","), "enabled", h.IsEnabled())
 	}
-	return nil
+	for name := range prev {
+		if _, ok := now[name]; !ok {
+			s.Log.Info("webhook file removed", "hook", name)
+		}
+	}
+	return now
 }
 
 // URL is where hook name takes deliveries: public_url + /webhooks/<name>,
@@ -134,51 +208,27 @@ func (s *Service) URL(name string) string {
 // Wait waits for the runs' bookkeeping to finish.
 func (s *Service) Wait() { s.runs.Wait() }
 
-// ServeHTTP takes a delivery for the hook named by the path.
+// ServeHTTP takes a delivery for the hook named by the path. Every request
+// gets one log line saying what became of it.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, Prefix)
-	h, err := webhook.Get(s.Dir(), name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", http.MethodPost)
-		http.Error(w, "webhooks take POST", http.StatusMethodNotAllowed)
-		return
-	}
-	s.mu.Lock()
-	started := s.ctx != nil && s.ctx.Err() == nil
-	s.mu.Unlock()
-	if !started {
-		http.Error(w, "flit is not taking webhook deliveries right now", http.StatusServiceUnavailable)
-		return
-	}
-	if h.Err != nil {
-		s.Log.Warn("webhook delivery for a hook whose file has errors", "hook", name, "err", h.Err)
-		http.Error(w, "this webhook's file on the flit server has errors; see the server log", http.StatusServiceUnavailable)
-		return
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-	if err != nil {
-		http.Error(w, "body too large", http.StatusRequestEntityTooLarge)
-		return
-	}
-	var d webhook.Delivery
-	switch h.Source {
-	case webhook.SourceGitHub:
-		d, err = webhook.ParseGitHub(h.Secret, r.Header, body)
-	}
-	switch {
-	case errors.Is(err, webhook.ErrBadSignature):
-		s.Log.Warn("webhook delivery with a bad signature", "hook", name, "remote", r.RemoteAddr)
-		http.Error(w, "bad signature", http.StatusUnauthorized)
-		return
-	case err != nil:
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+	var (
+		d       webhook.Delivery
+		status  int
+		outcome string
+		level   = slog.LevelInfo
+	)
+	defer func() {
+		s.Log.Log(r.Context(), level, "webhook request", "hook", name, "method", r.Method, "remote", remoteAddr(r),
+			"event", d.Event, "action", d.Action, "repo", d.Repo, "sender", d.Sender, "delivery", d.ID,
+			"status", status, "outcome", outcome)
+	}()
+	fail := func(code int, lvl slog.Level, msg, why string) {
+		status, outcome, level = code, why, lvl
+		http.Error(w, msg, code)
 	}
 	reply := func(code int, msg string, args ...any) {
+		status, outcome = code, msg
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
 		out := map[string]any{"status": msg}
@@ -187,9 +237,52 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	}
+
+	h, err := webhook.Get(s.Dir(), name)
+	if err != nil {
+		fail(http.StatusNotFound, slog.LevelWarn, "404 page not found", fmt.Sprintf("no such hook in %s: %v", s.Dir(), err))
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		fail(http.StatusMethodNotAllowed, slog.LevelWarn, "webhooks take POST", "not a POST")
+		return
+	}
+	s.mu.Lock()
+	started := s.ctx != nil && s.ctx.Err() == nil
+	s.mu.Unlock()
+	if !started {
+		fail(http.StatusServiceUnavailable, slog.LevelWarn, "flit is not taking webhook deliveries right now", "webhooks not started or shutting down")
+		return
+	}
+	if h.Err != nil {
+		fail(http.StatusServiceUnavailable, slog.LevelWarn, "this webhook's file on the flit server has errors; see the server log",
+			"hook file has errors: "+h.Err.Error())
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		fail(http.StatusRequestEntityTooLarge, slog.LevelWarn, "body too large", "read body: "+err.Error())
+		return
+	}
+	switch h.Source {
+	case webhook.SourceGitHub:
+		d, err = webhook.ParseGitHub(h.Secret, r.Header, body)
+	default:
+		err = fmt.Errorf("hook source %q is not supported", h.Source)
+	}
+	switch {
+	case errors.Is(err, webhook.ErrBadSignature):
+		// d is empty here; the headers still say what GitHub meant to send.
+		d.Event, d.ID = r.Header.Get("X-GitHub-Event"), r.Header.Get("X-GitHub-Delivery")
+		fail(http.StatusUnauthorized, slog.LevelWarn, "bad signature", "bad signature (check the hook's secret)")
+		return
+	case err != nil:
+		fail(http.StatusBadRequest, slog.LevelWarn, err.Error(), err.Error())
+		return
+	}
 	switch {
 	case d.Ping:
-		s.Log.Info("webhook ping", "hook", name, "repo", d.Repo)
 		reply(http.StatusOK, "pong")
 		return
 	case !h.IsEnabled():
@@ -210,11 +303,20 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errSeen):
 		reply(http.StatusOK, "ignored: delivery already received")
 	case err != nil:
-		s.Log.Error("record webhook run", "hook", name, "err", err)
-		http.Error(w, "could not record the delivery", http.StatusInternalServerError)
+		fail(http.StatusInternalServerError, slog.LevelError, "could not record the delivery", "record webhook run: "+err.Error())
 	default:
 		reply(http.StatusAccepted, run.State, "run", run.ID)
 	}
+}
+
+// remoteAddr is the client's address, with the first X-Forwarded-For hop
+// when a proxy sent one.
+func remoteAddr(r *http.Request) string {
+	if f := r.Header.Get("X-Forwarded-For"); f != "" {
+		first, _, _ := strings.Cut(f, ",")
+		return strings.TrimSpace(first) + " via " + r.RemoteAddr
+	}
+	return r.RemoteAddr
 }
 
 // errSeen is accept's error for a delivery that already ran.

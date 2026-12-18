@@ -73,12 +73,12 @@ type Hook struct {
 	Secret string `yaml:"secret"`
 	// Events are what start a run: "pull_request" (any action),
 	// "pull_request.opened" (one action), or "*" (everything).
-	Events []string `yaml:"events"`
+	Events Strings `yaml:"events"`
 	// Repos limits runs to these repositories (owner/name); empty is any.
-	Repos []string `yaml:"repos"`
+	Repos Strings `yaml:"repos"`
 	// IgnoreSenders are logins whose events never start a run; "*x"
 	// matches logins ending in x.
-	IgnoreSenders []string `yaml:"ignore_senders"`
+	IgnoreSenders Strings `yaml:"ignore_senders"`
 
 	// Project is a project's name or id; empty means Scratch.
 	Project string `yaml:"project"`
@@ -100,6 +100,28 @@ type Hook struct {
 	Prompt string `yaml:"-"`
 	// Err is why the file can't be used; such a hook takes no deliveries.
 	Err error `yaml:"-"`
+}
+
+// Strings is a list of strings that may also be written as a single string:
+// `events: "*"` is `events: ["*"]`.
+type Strings []string
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (l *Strings) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		var s string
+		if err := n.Decode(&s); err != nil {
+			return err
+		}
+		*l = Strings{s}
+		return nil
+	}
+	var out []string
+	if err := n.Decode(&out); err != nil {
+		return err
+	}
+	*l = out
+	return nil
 }
 
 // IsEnabled reports whether the hook takes deliveries.

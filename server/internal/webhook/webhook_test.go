@@ -148,3 +148,16 @@ func TestParseGitHub(t *testing.T) {
 		t.Fatalf("ping %+v %v", d, err)
 	}
 }
+
+func TestParseSingleStrings(t *testing.T) {
+	h, err := Parse([]byte("---\nsource: github\nsecret: x\nevents: \"*\"\nrepos: iggy/flit\nignore_senders: '*[bot]'\n---\nDo it.\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h.Wants("push", "") || !h.WantsRepo("iggy/flit") || h.WantsRepo("iggy/other") || !h.Ignores("renovate[bot]") {
+		t.Fatalf("hook %+v", h)
+	}
+	if _, err := Parse([]byte("---\nsource: github\nsecret: x\nevents: {a: b}\n---\nDo it.\n")); err == nil {
+		t.Error("a map for events parsed")
+	}
+}

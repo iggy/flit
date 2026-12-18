@@ -44,10 +44,16 @@ missing. Don't push or comment on GitHub; just report.
 deliveries: they get a 503, and the error is in the server log.
 
 flit reads the hook file on every delivery, so new, changed and removed
-files take effect at once, without a restart.
+files take effect at once, without a restart. It also checks the directory
+every 30 seconds and logs each file that is added, changed or
+removed: `webhook ready` with its URL, or `webhook file has errors` with
+what is wrong. Save a hook and watch the log.
 
-- **events**: `pull_request` matches every action of that event,
-  `pull_request.opened` only that one, and `"*"` everything. The names are
+- **events** is a list: `pull_request` matches every action of that
+  event, `pull_request.opened` only that one, and `"*"` everything, so
+  `events: ["*"]` takes every event. Quote the `*`: bare, YAML reads it as
+  an alias. A single entry can be written without the brackets
+  (`events: "*"`); the same goes for `repos` and `ignore_senders`. The names are
   GitHub's [event names](https://docs.github.com/en/webhooks/webhook-events-and-payloads).
   Pick the events in GitHub's settings too: GitHub only sends what the hook
   there subscribes to, and flit drops the rest.
@@ -142,6 +148,12 @@ as you will trigger itself. Use `ignore_senders` with the account flit acts
 as, or don't let it comment.
 
 ## Answers flit sends
+
+Every request to `/webhooks/` gets one `webhook request` line in the server
+log, with the hook, event, action, repo, sender, delivery id, the status
+and why (`outcome`). GitHub's Recent Deliveries shows the same answer in
+each delivery's Response tab. If a delivery GitHub sent has no log line,
+it never reached flit: check the proxy or tunnel in front of it.
 
 | Status | When |
 |---|---|
