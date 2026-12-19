@@ -36,7 +36,7 @@ Answer with only a JSON object, no other text: {"verdict": "safe" | "ask" | "blo
 // assessor returns the safety check for shell commands in this turn, or
 // nil when no permission model is configured. appendEv records each
 // check (a subagent's go in its own events).
-func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendEv func(*flitv1.Event) error) func(context.Context, string, string) tools.Assessment {
+func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendEv func(*flitv1.Event) error) func(context.Context, tools.AssessRequest) tools.Assessment {
 	task, ok := cfg.Task("permission")
 	if !ok {
 		return nil
@@ -45,7 +45,11 @@ func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendE
 	if !ok {
 		return nil
 	}
-	return func(ctx context.Context, command, dir string) tools.Assessment {
+	if task.Decisions() {
+		return s.decisionAssessor(task, provider, turnID, toolCallID, appendEv)
+	}
+	return func(ctx context.Context, q tools.AssessRequest) tools.Assessment {
+		command, dir := q.Command, q.Dir
 		info := s.snapshot()
 		ctx, cancel := context.WithTimeout(ctx, permissionTimeout)
 		defer cancel()

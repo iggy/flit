@@ -36,6 +36,44 @@ type Response struct {
 	Release chan struct{}
 }
 
+// Decision is one scripted answer of the fake /v1/decisions endpoint.
+type Decision struct {
+	// Status, if not 0 or 200, is sent with Body instead of answers. A Body
+	// with status 0 or 200 is also sent as it is, to script an unreadable
+	// reply.
+	Status int
+	Body   string
+	// Model is the response's "model"; empty means the request's.
+	Model string
+	// Probabilities are the predicate answers by question name. A question
+	// asked but in neither Probabilities nor Refuse is left out of the
+	// answers (to test a missing answer).
+	Probabilities map[string]float64
+	// Refuse lists questions answered as refusals; it wins over
+	// Probabilities.
+	Refuse []string
+	// Delay waits this long before answering (or until the client goes
+	// away).
+	Delay       time.Duration
+	InputTokens int
+}
+
+// DecisionQuestion is one question of a decision request.
+type DecisionQuestion struct {
+	Type         string `json:"type"`
+	Name         string `json:"name"`
+	Instructions string `json:"instructions"`
+}
+
+// DecisionRequest is one request the fake /v1/decisions endpoint received.
+type DecisionRequest struct {
+	Model     string             `json:"model"`
+	Input     string             `json:"input"`
+	Questions []DecisionQuestion `json:"questions"`
+	// Auth is the request's Authorization header.
+	Auth string `json:"-"`
+}
+
 // sleepPrefix marks a Pause pseudo-chunk.
 const sleepPrefix = "\x00sleep:"
 
@@ -60,11 +98,18 @@ type Server struct {
 	// endpoints.
 	Llama *Llama
 
-	mu        sync.Mutex
-	responses []Response
-	requests  []llm.Request
-	auth      []string
-	open      int
+	// DecideFunc, if set, answers /v1/decisions requests when no Decision
+	// is queued, so answers can follow the command asked about. Set it
+	// before requests come; it runs without the server's lock.
+	DecideFunc func(DecisionRequest) Decision
+
+	mu           sync.Mutex
+	responses    []Response
+	requests     []llm.Request
+	auth         []string
+	open         int
+	decisions    []Decision
+	decisionReqs []DecisionRequest
 }
 
 // Open is how many chat completion requests are in progress (the client
@@ -107,8 +152,27 @@ func (s *Server) AuthHeaders() []string {
 	return append([]string(nil), s.auth...)
 }
 
+// PushDecisions queues answers for /v1/decisions; each request takes the
+// next. The queue is separate from Push's.
+func (s *Server) PushDecisions(ds ...Decision) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.decisions = append(s.decisions, ds...)
+}
+
+// DecisionRequests returns the /v1/decisions requests received so far.
+func (s *Server) DecisionRequests() []DecisionRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]DecisionRequest(nil), s.decisionReqs...)
+}
+
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	if s.Llama != nil && s.Llama.handle(w, r) {
+		return
+	}
+	if r.URL.Path == "/v1/decisions" && r.Method == http.MethodPost {
+		s.handleDecisions(w, r)
 		return
 	}
 	if r.URL.Path != "/v1/chat/completions" || r.Method != http.MethodPost {
@@ -175,6 +239,68 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fmt.Fprint(w, "data: [DONE]\n\n")
+}
+
+// handleDecisions answers POST /v1/decisions from the decision queue, then
+// DecideFunc.
+func (s *Server) handleDecisions(w http.ResponseWriter, r *http.Request) {
+	var req DecisionRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	req.Auth = r.Header.Get("Authorization")
+	s.mu.Lock()
+	s.decisionReqs = append(s.decisionReqs, req)
+	var d Decision
+	scripted := len(s.decisions) > 0
+	if scripted {
+		d = s.decisions[0]
+		s.decisions = s.decisions[1:]
+	}
+	s.mu.Unlock()
+	if !scripted && s.DecideFunc != nil {
+		d, scripted = s.DecideFunc(req), true
+	}
+	if !scripted {
+		http.Error(w, `{"error":{"message":"llmtest: no scripted decision"}}`, http.StatusInternalServerError)
+		return
+	}
+
+	if d.Delay > 0 && !wait(r, d.Delay) {
+		return
+	}
+	if d.Status != 0 && d.Status != http.StatusOK {
+		w.WriteHeader(d.Status)
+		fmt.Fprint(w, d.Body)
+		return
+	}
+	if d.Body != "" {
+		fmt.Fprint(w, d.Body)
+		return
+	}
+	model := d.Model
+	if model == "" {
+		model = req.Model
+	}
+	refused := map[string]bool{}
+	for _, name := range d.Refuse {
+		refused[name] = true
+	}
+	answers := []any{}
+	for _, q := range req.Questions {
+		if refused[q.Name] {
+			answers = append(answers, map[string]any{"name": q.Name, "type": "refusal"})
+		} else if p, ok := d.Probabilities[q.Name]; ok {
+			answers = append(answers, map[string]any{"name": q.Name, "type": "predicate", "probability": p})
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	fmt.Fprint(w, mustJSON(map[string]any{
+		"model":   model,
+		"answers": answers,
+		"usage":   map[string]any{"input_tokens": d.InputTokens},
+	}))
 }
 
 func mustJSON(v any) string {

@@ -361,6 +361,9 @@ func (h *Hook) check() error {
 	if h.Model.Provider == "" && h.Model.Effort != "" {
 		return errors.New("model: effort needs a provider and model")
 	}
+	if h.Model.PermissionOnly() {
+		return errors.New("model: protocol, mode, approve_at, block_at and include_task only apply to agent.tasks.permission")
+	}
 	if h.Dir != "" {
 		dir, err := cron.ExpandDir(h.Dir)
 		if err != nil {

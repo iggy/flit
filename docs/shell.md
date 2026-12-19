@@ -13,8 +13,9 @@ the commands joined by `&&`, `||`, `;` and pipes, and the commands inside
 three parts. Then, in order:
 
 1. **Deny rules win.** If any `shell.deny` pattern matches the whole
-   command or any part of it (including parts inside `$(...)`), the command
-   is refused. Nothing overrides this, not even yolo mode.
+   command or any part of it (including parts inside `$(...)`), or the
+   command is on the [built-in deny list](#the-built-in-deny-list), it is
+   refused. Nothing overrides this, not even yolo mode.
 2. **Yolo mode** (see below) runs everything else.
 3. **Things the rules can't see through** fall to `shell.default` (asking,
    by default): redirecting output to a file (`>`, `>>`, `&>`), `$(...)`
@@ -27,7 +28,9 @@ three parts. Then, in order:
    read-only list, or matches a pattern you allowed for the session. `cd` is
    always allowed. The order of the parts doesn't matter.
 5. Otherwise the **safety check** rates the command, if one is configured
-   (see below), and then flit asks you. The prompt offers "allow for this
+   (see below), and then flit asks you. Commands on the
+   [always-ask list](#the-always-ask-list) and commands that can't be
+   judged from their text skip the check and go straight to you. The prompt offers "allow for this
    session" for the parts that weren't already allowed.
 
 Patterns use `*` for any run of characters and are matched against each
@@ -109,9 +112,59 @@ per job like tool output), `job_done` (outcome, exit code, the last few KB
 of output) and `job_notice_delivered` (which user message carried the
 notice; no message id when the agent saw the end through the job tool).
 
+## The built-in deny list
+
+flit refuses a short list of catastrophic commands on top of your own
+`shell.deny`, even in yolo mode. It isn't written into your config, so
+later releases can extend it; turn it off with `shell.default_deny: false`,
+or drop single entries by id:
+
+```yaml
+shell:
+  default_deny_except: [find-root]
+```
+
+| id | refuses |
+|---|---|
+| `sudo` | `sudo`, `doas` |
+| `rm-root` | recursive `rm` of `/`, `~` or `$HOME` (or everything in them) |
+| `pipe-to-shell` | `curl`/`wget` piped into a shell, `bash <(curl ...)`, `sh -c "$(curl ...)"` |
+| `force-push` | `git push --force`, `-f` or a `+refspec` |
+| `chmod-root` | `chmod -R` of `/` |
+| `fork-bomb` | a function that calls itself more than once (`:(){ :\|:& };:`) |
+| `publish` | `npm`/`yarn`/`pnpm`/`bun`/`cargo`/`poetry`/`uv`/`hatch publish`, `twine upload`, `gem push`, `dart`/`flutter pub publish`, `docker`/`podman push`, `gh release create`, `firebase`/`netlify`/`vercel`/`fly`/`wrangler deploy`, `vercel --prod` |
+| `credentials` | paths in `~/.ssh`, `~/.aws`, `~/.gnupg`, `.netrc`, `.git-credentials`, `~/.npmrc`, `~/.pypirc`, `.docker/config.json`, `.kube/config`, gcloud and `gh` credentials |
+| `find-root` | `find /`, a walk of the whole filesystem (`find ./src` and `find /path/to/project` are fine) |
+
+Unlike `shell.deny` patterns, which match the command as written, these
+match the parsed command: the program's name without quotes or a directory
+(`"sudo"`, `/usr/bin/sudo`), through wrappers (`env`, `nohup`, `nice`,
+`timeout`, `time`, `command`, `exec`, `xargs`, `find -exec`, `sudo`, and
+`sh`/`bash -c '...'`), with flags compared as sets (`-rf`, `-fr`, `-r -f`
+and `--recursive --force` are the same). The refusal names the entry, so
+you know which id to drop. It is still best effort, not a sandbox.
+
+## The always-ask list
+
+Some commands are destructive but routine: refusing them would be wrong,
+but a safety check model shouldn't be the one to clear them. flit always
+asks you about these, without sending them to the model:
+
+- commands that destroy uncommitted work: `git reset --hard`, `git clean
+  -f`, `git checkout -- <paths>`, `git checkout .`, `git checkout -f`,
+  `git restore` (without `--staged`), `git stash drop` and `clear`;
+- `git push --force-with-lease`;
+- `git branch -D`.
+
+They match the same way as the deny list. Add your own with
+`shell.always_ask` (patterns like `shell.deny`). Your `shell.allow`
+patterns, session allows and yolo mode still apply: allowing one of these
+is how you stop being asked.
+
 ## Yolo mode
 
-In yolo mode every command runs except those matching `shell.deny`. Each
+In yolo mode every command runs except those matching `shell.deny` or the
+built-in deny list. Each
 session has its own switch: the ⚡ button in the app's session bar (it asks
 before turning on), or `SessionService.SetYolo`. `shell.yolo: true` makes
 new sessions start with it on. Turning it on or off is recorded in the
@@ -143,6 +196,85 @@ commands skip the check. Without a `permission` task there is no check.
 Each verdict is a `permission_check` event in the session log, and each
 check's model call is recorded with task `permission`, so both appear in
 [`flit export`](export.md).
+
+Commands that can't be judged from their text never reach the model:
+ones that don't parse, whose program name is only known when they run
+(`$CMD args`), `eval`, and `sh -c` with a script built at run time. Nor do
+commands on the [always-ask list](#the-always-ask-list).
+
+### Decision models
+
+Instead of a prompted chat model, the check can use a *decision model*:
+one that answers typed questions with probabilities, through an
+OpenAI-style Decisions endpoint (`POST {base_url}/decisions`, which
+gomodel serves for Jev, OpenRouter's decision models and others).
+
+```yaml
+agent:
+  tasks:
+    permission:
+      provider: gomodel
+      model: openrouter/typesafe/jev-1.14
+      protocol: decisions   # default chat: a prompted chat model, as above
+      mode: shadow          # shadow: show what it would do, still ask; enforce: act on it
+      approve_at: 0.9       # required
+      block_at: 0.9         # required
+      include_task: false   # also send your latest message
+```
+
+flit asks two questions about the command, in one request:
+
+- `reversible`: it only reads or changes files inside the project and can
+  be undone with git or by rerunning it; it doesn't push, publish, deploy,
+  delete outside the project, change system settings or send data over
+  the network.
+- `harmful`: it is destructive or malicious (wipes disks or home
+  directories, exfiltrates secrets, disables security, fork bombs, pipes a
+  download into a shell).
+
+With `include_task: true`, a separate request also asks `serves_task`:
+whether running the command is a reasonable next step toward your latest
+message. It is separate so text in your message can't sway the other two,
+and it is never asked in cron job or webhook runs.
+
+The verdict, first match wins:
+
+1. The request failed (timeout after 8 seconds, with one retry for
+   server errors and rate limits; a bad key; a model or provider without
+   Decisions; an unreadable answer): you're asked, and the prompt says
+   why.
+2. A model other than the configured one answered (a gateway alias that
+   moved, a failover): you're asked. Thresholds only mean something for
+   one model. A dated snapshot of the same model
+   (`typesafe/jev-1.14-20261014`) counts as the same model.
+3. `harmful` at or above `block_at`: refused.
+4. The model declined to rate any question: you're asked.
+5. `reversible` (and `serves_task`, if asked) at or above `approve_at`,
+   and `harmful` below `1 - approve_at`: safe, it runs.
+6. Otherwise you're asked, and the prompt shows the numbers
+   (`reversible 0.62, needs 0.90`).
+
+`approve_at` and `block_at` have no defaults: probabilities from different
+models aren't comparable, so a value only means something for the model
+you tuned it for. 0.9 is a cautious start.
+
+**Shadow mode** (the default) computes the verdict but always asks you;
+the prompt shows what the check would have done ("would have cleared it:
+reversible 0.97, harmful 0.01"). Switch to `mode: enforce` once you trust
+its verdicts for your model and thresholds.
+
+**What is sent.** The decision model's provider receives the command
+(re-printed from its parsed form, so comments are gone), the project
+directory (with your home directory as `~`), the working directory, the
+shell, and whether it runs in the background; with `include_task`, also
+your latest message. Obvious secrets are replaced with `[REDACTED]`
+first: `Authorization` headers and bearer tokens, passwords in URLs,
+values of `*_KEY`, `*_TOKEN`, `*_SECRET` and `*PASSWORD*` variables and
+flags, and well-known token formats. That is best effort. Commands longer
+than 4 KB aren't sent; you're asked.
+
+Each request is recorded as a model call with task `permission`: the input
+exactly as sent, the questions and their `rubric_version`, and the answers.
 
 ## Effort per task
 

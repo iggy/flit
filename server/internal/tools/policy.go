@@ -45,6 +45,27 @@ type Check struct {
 	// the command that isn't already allowed. Empty when it can't be
 	// offered (redirection to a file, command substitution, ...).
 	Patterns []string
+	// Opaque says the command can't be judged from its text (it doesn't
+	// parse, the program name is only known when it runs, eval, sh -c
+	// with a script built at run time), so the safety check model isn't
+	// asked about it. Only set with Ask.
+	Opaque bool
+	// AlwaysAsk says the command matched the always-ask list (flit's
+	// built-in one or shell.always_ask), so the safety check model isn't
+	// asked about it. Only set with Ask.
+	AlwaysAsk bool
+}
+
+// SkipAssess reports whether the safety check model must not rate the
+// command, and why.
+func (c Check) SkipAssess() (string, bool) {
+	switch {
+	case c.Decision != Ask:
+		return "", false
+	case c.Opaque, c.AlwaysAsk:
+		return c.Reason, true
+	}
+	return "", false
 }
 
 // fallbackSplit separates the parts of a command the parser can't read,
@@ -78,9 +99,13 @@ func CheckShell(cmd string, r Rules) Check {
 	for _, pat := range r.Shell.Deny {
 		for _, t := range texts {
 			if t != "" && globMatch(pat, t) {
-				return Check{Decision: Deny, Reason: fmt.Sprintf("denied by shell rule %q", pat)}
+				return Check{Decision: Deny, Reason: fmt.Sprintf("denied by shell.deny rule %q", pat)}
 			}
 		}
+	}
+	b := checkBuiltin(cmd, r.Shell.DefaultDenyEnabled(), r.Shell.DefaultDenyExcept)
+	if b.deny != nil {
+		return Check{Decision: Deny, Reason: fmt.Sprintf("denied by flit's built-in default %q: the command %s; %s", b.deny.id, b.deny.what, b.deny.hint)}
 	}
 	if r.Yolo {
 		return Check{Decision: Allow, Reason: "yolo mode"}
@@ -95,16 +120,60 @@ func CheckShell(cmd string, r Rules) Check {
 		}
 		return Check{Decision: Ask, Reason: reason, Patterns: patterns}
 	}
+	// ask marks an Ask that the safety check model must not rate.
+	ask := func(c Check, uncovered []segment) Check {
+		if c.Decision != Ask {
+			return c
+		}
+		if b.opaque != "" {
+			c.Opaque = true
+			c.Reason = "not rated by the safety check: " + b.opaque
+			return c
+		}
+		builtin := b.ask
+		if uncovered != nil {
+			// Only the parts no rule allows: allowing one is how the
+			// user stops being asked about it.
+			builtin = nil
+			for _, s := range uncovered {
+				if builtin = alwaysAskIn(s.full); builtin != nil {
+					break
+				}
+			}
+		}
+		if builtin != nil {
+			c.AlwaysAsk = true
+			c.Reason = "always asked: " + builtin.what
+			return c
+		}
+		for _, pat := range r.Shell.AlwaysAsk {
+			for _, s := range uncovered {
+				if globMatch(pat, s.text) || globMatch(pat, s.full) {
+					c.AlwaysAsk = true
+					c.Reason = fmt.Sprintf("always asked: shell.always_ask rule %q", pat)
+					return c
+				}
+			}
+			if len(uncovered) == 0 && slices.ContainsFunc(texts, func(t string) bool { return t != "" && globMatch(pat, t) }) {
+				c.AlwaysAsk = true
+				c.Reason = fmt.Sprintf("always asked: shell.always_ask rule %q", pat)
+				return c
+			}
+		}
+		return c
+	}
 	if p.unsafe != "" {
-		return fallback(p.unsafe, nil)
+		return ask(fallback(p.unsafe, nil), nil)
 	}
 
 	var uncovered, patterns []string
+	var uncoveredSegs []segment
 	for _, s := range p.segments {
 		if segmentAllowed(s, r) {
 			continue
 		}
 		uncovered = append(uncovered, s.text)
+		uncoveredSegs = append(uncoveredSegs, s)
 		if pat := s.sessionPattern(); !slices.Contains(patterns, pat) {
 			patterns = append(patterns, pat)
 		}
@@ -112,7 +181,7 @@ func CheckShell(cmd string, r Rules) Check {
 	if len(uncovered) == 0 {
 		return Check{Decision: Allow, Reason: "every part is allowed"}
 	}
-	return fallback("not allowed by any rule: "+strings.Join(uncovered, "; "), patterns)
+	return ask(fallback("not allowed by any rule: "+strings.Join(uncovered, "; "), patterns), uncoveredSegs)
 }
 
 // ShellDecision is CheckShell(cmd, Rules{Shell: sh}).Decision.
@@ -164,6 +233,9 @@ type segment struct {
 type arg struct {
 	val string
 	lit bool
+	// raw is the word with quotes removed but expansions kept as written
+	// ($HOME, $X); see pathText.
+	raw string
 }
 
 var subcommand = regexp.MustCompile(`^[a-z][a-z0-9:_-]*$`)
@@ -381,7 +453,7 @@ func wordValue(w *syntax.Word) arg {
 		}
 	}
 	parts(w.Parts, false)
-	return arg{val: b.String(), lit: lit}
+	return arg{val: b.String(), lit: lit, raw: pathText(w)}
 }
 
 // isGlob reports whether an unquoted literal is a pathname pattern.
