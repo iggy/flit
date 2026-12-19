@@ -30,7 +30,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 	_ "modernc.org/sqlite"
 
 	"github.com/iggy/flit/server/internal/agent"
