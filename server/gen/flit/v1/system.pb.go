@@ -242,8 +242,10 @@ func (*HealthRequest) Descriptor() ([]byte, []int) {
 }
 
 type HealthResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Status        HealthResponse_Status  `protobuf:"varint,1,opt,name=status,proto3,enum=flit.v1.HealthResponse_Status" json:"status,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Status HealthResponse_Status  `protobuf:"varint,1,opt,name=status,proto3,enum=flit.v1.HealthResponse_Status" json:"status,omitempty"`
+	// Problems the server can run with but the user should know about.
+	Warnings      []*HealthWarning `protobuf:"bytes,2,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -285,6 +287,76 @@ func (x *HealthResponse) GetStatus() HealthResponse_Status {
 	return HealthResponse_STATUS_UNSPECIFIED
 }
 
+func (x *HealthResponse) GetWarnings() []*HealthWarning {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+// HealthWarning is one problem Health reports.
+type HealthWarning struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Stable id, e.g. "safety_check_self_test".
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// What is wrong and what it means, in a sentence or two.
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Since         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=since,proto3" json:"since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HealthWarning) Reset() {
+	*x = HealthWarning{}
+	mi := &file_flit_v1_system_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HealthWarning) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HealthWarning) ProtoMessage() {}
+
+func (x *HealthWarning) ProtoReflect() protoreflect.Message {
+	mi := &file_flit_v1_system_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HealthWarning.ProtoReflect.Descriptor instead.
+func (*HealthWarning) Descriptor() ([]byte, []int) {
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *HealthWarning) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *HealthWarning) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *HealthWarning) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
 type CreatePairingCodeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -293,7 +365,7 @@ type CreatePairingCodeRequest struct {
 
 func (x *CreatePairingCodeRequest) Reset() {
 	*x = CreatePairingCodeRequest{}
-	mi := &file_flit_v1_system_proto_msgTypes[4]
+	mi := &file_flit_v1_system_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -305,7 +377,7 @@ func (x *CreatePairingCodeRequest) String() string {
 func (*CreatePairingCodeRequest) ProtoMessage() {}
 
 func (x *CreatePairingCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[4]
+	mi := &file_flit_v1_system_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -318,7 +390,7 @@ func (x *CreatePairingCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePairingCodeRequest.ProtoReflect.Descriptor instead.
 func (*CreatePairingCodeRequest) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{4}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{5}
 }
 
 type CreatePairingCodeResponse struct {
@@ -335,7 +407,7 @@ type CreatePairingCodeResponse struct {
 
 func (x *CreatePairingCodeResponse) Reset() {
 	*x = CreatePairingCodeResponse{}
-	mi := &file_flit_v1_system_proto_msgTypes[5]
+	mi := &file_flit_v1_system_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -347,7 +419,7 @@ func (x *CreatePairingCodeResponse) String() string {
 func (*CreatePairingCodeResponse) ProtoMessage() {}
 
 func (x *CreatePairingCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[5]
+	mi := &file_flit_v1_system_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -360,7 +432,7 @@ func (x *CreatePairingCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePairingCodeResponse.ProtoReflect.Descriptor instead.
 func (*CreatePairingCodeResponse) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{5}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreatePairingCodeResponse) GetCode() string {
@@ -396,7 +468,7 @@ type PairRequest struct {
 
 func (x *PairRequest) Reset() {
 	*x = PairRequest{}
-	mi := &file_flit_v1_system_proto_msgTypes[6]
+	mi := &file_flit_v1_system_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -408,7 +480,7 @@ func (x *PairRequest) String() string {
 func (*PairRequest) ProtoMessage() {}
 
 func (x *PairRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[6]
+	mi := &file_flit_v1_system_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -421,7 +493,7 @@ func (x *PairRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairRequest.ProtoReflect.Descriptor instead.
 func (*PairRequest) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{6}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PairRequest) GetCode() string {
@@ -449,7 +521,7 @@ type PairResponse struct {
 
 func (x *PairResponse) Reset() {
 	*x = PairResponse{}
-	mi := &file_flit_v1_system_proto_msgTypes[7]
+	mi := &file_flit_v1_system_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -461,7 +533,7 @@ func (x *PairResponse) String() string {
 func (*PairResponse) ProtoMessage() {}
 
 func (x *PairResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[7]
+	mi := &file_flit_v1_system_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -474,7 +546,7 @@ func (x *PairResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairResponse.ProtoReflect.Descriptor instead.
 func (*PairResponse) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{7}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PairResponse) GetDevice() *Device {
@@ -508,7 +580,7 @@ type Device struct {
 
 func (x *Device) Reset() {
 	*x = Device{}
-	mi := &file_flit_v1_system_proto_msgTypes[8]
+	mi := &file_flit_v1_system_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -520,7 +592,7 @@ func (x *Device) String() string {
 func (*Device) ProtoMessage() {}
 
 func (x *Device) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[8]
+	mi := &file_flit_v1_system_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -533,7 +605,7 @@ func (x *Device) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Device.ProtoReflect.Descriptor instead.
 func (*Device) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{8}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Device) GetId() string {
@@ -581,7 +653,7 @@ type ListDevicesRequest struct {
 
 func (x *ListDevicesRequest) Reset() {
 	*x = ListDevicesRequest{}
-	mi := &file_flit_v1_system_proto_msgTypes[9]
+	mi := &file_flit_v1_system_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -593,7 +665,7 @@ func (x *ListDevicesRequest) String() string {
 func (*ListDevicesRequest) ProtoMessage() {}
 
 func (x *ListDevicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[9]
+	mi := &file_flit_v1_system_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -606,7 +678,7 @@ func (x *ListDevicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDevicesRequest.ProtoReflect.Descriptor instead.
 func (*ListDevicesRequest) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{9}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListDevicesRequest) GetIncludeRevoked() bool {
@@ -625,7 +697,7 @@ type ListDevicesResponse struct {
 
 func (x *ListDevicesResponse) Reset() {
 	*x = ListDevicesResponse{}
-	mi := &file_flit_v1_system_proto_msgTypes[10]
+	mi := &file_flit_v1_system_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -637,7 +709,7 @@ func (x *ListDevicesResponse) String() string {
 func (*ListDevicesResponse) ProtoMessage() {}
 
 func (x *ListDevicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[10]
+	mi := &file_flit_v1_system_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -650,7 +722,7 @@ func (x *ListDevicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDevicesResponse.ProtoReflect.Descriptor instead.
 func (*ListDevicesResponse) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{10}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListDevicesResponse) GetDevices() []*Device {
@@ -669,7 +741,7 @@ type RevokeDeviceRequest struct {
 
 func (x *RevokeDeviceRequest) Reset() {
 	*x = RevokeDeviceRequest{}
-	mi := &file_flit_v1_system_proto_msgTypes[11]
+	mi := &file_flit_v1_system_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -681,7 +753,7 @@ func (x *RevokeDeviceRequest) String() string {
 func (*RevokeDeviceRequest) ProtoMessage() {}
 
 func (x *RevokeDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[11]
+	mi := &file_flit_v1_system_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -694,7 +766,7 @@ func (x *RevokeDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeDeviceRequest.ProtoReflect.Descriptor instead.
 func (*RevokeDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{11}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RevokeDeviceRequest) GetDeviceId() string {
@@ -712,7 +784,7 @@ type RevokeDeviceResponse struct {
 
 func (x *RevokeDeviceResponse) Reset() {
 	*x = RevokeDeviceResponse{}
-	mi := &file_flit_v1_system_proto_msgTypes[12]
+	mi := &file_flit_v1_system_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -724,7 +796,7 @@ func (x *RevokeDeviceResponse) String() string {
 func (*RevokeDeviceResponse) ProtoMessage() {}
 
 func (x *RevokeDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[12]
+	mi := &file_flit_v1_system_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,7 +809,7 @@ func (x *RevokeDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeDeviceResponse.ProtoReflect.Descriptor instead.
 func (*RevokeDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{12}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{13}
 }
 
 type DebugDumpRequest struct {
@@ -750,7 +822,7 @@ type DebugDumpRequest struct {
 
 func (x *DebugDumpRequest) Reset() {
 	*x = DebugDumpRequest{}
-	mi := &file_flit_v1_system_proto_msgTypes[13]
+	mi := &file_flit_v1_system_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -762,7 +834,7 @@ func (x *DebugDumpRequest) String() string {
 func (*DebugDumpRequest) ProtoMessage() {}
 
 func (x *DebugDumpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[13]
+	mi := &file_flit_v1_system_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -775,7 +847,7 @@ func (x *DebugDumpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DebugDumpRequest.ProtoReflect.Descriptor instead.
 func (*DebugDumpRequest) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{13}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DebugDumpRequest) GetGoroutines() bool {
@@ -804,7 +876,7 @@ type DebugDumpResponse struct {
 
 func (x *DebugDumpResponse) Reset() {
 	*x = DebugDumpResponse{}
-	mi := &file_flit_v1_system_proto_msgTypes[14]
+	mi := &file_flit_v1_system_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -816,7 +888,7 @@ func (x *DebugDumpResponse) String() string {
 func (*DebugDumpResponse) ProtoMessage() {}
 
 func (x *DebugDumpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[14]
+	mi := &file_flit_v1_system_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -829,7 +901,7 @@ func (x *DebugDumpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DebugDumpResponse.ProtoReflect.Descriptor instead.
 func (*DebugDumpResponse) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{14}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DebugDumpResponse) GetTime() *timestamppb.Timestamp {
@@ -895,7 +967,7 @@ type SessionDebug struct {
 
 func (x *SessionDebug) Reset() {
 	*x = SessionDebug{}
-	mi := &file_flit_v1_system_proto_msgTypes[15]
+	mi := &file_flit_v1_system_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -907,7 +979,7 @@ func (x *SessionDebug) String() string {
 func (*SessionDebug) ProtoMessage() {}
 
 func (x *SessionDebug) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[15]
+	mi := &file_flit_v1_system_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -920,7 +992,7 @@ func (x *SessionDebug) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionDebug.ProtoReflect.Descriptor instead.
 func (*SessionDebug) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{15}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SessionDebug) GetSessionId() string {
@@ -1019,7 +1091,7 @@ type ToolDebug struct {
 
 func (x *ToolDebug) Reset() {
 	*x = ToolDebug{}
-	mi := &file_flit_v1_system_proto_msgTypes[16]
+	mi := &file_flit_v1_system_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1031,7 +1103,7 @@ func (x *ToolDebug) String() string {
 func (*ToolDebug) ProtoMessage() {}
 
 func (x *ToolDebug) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[16]
+	mi := &file_flit_v1_system_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1044,7 +1116,7 @@ func (x *ToolDebug) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolDebug.ProtoReflect.Descriptor instead.
 func (*ToolDebug) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{16}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ToolDebug) GetToolCallId() string {
@@ -1097,7 +1169,7 @@ type ModelCallDebug struct {
 
 func (x *ModelCallDebug) Reset() {
 	*x = ModelCallDebug{}
-	mi := &file_flit_v1_system_proto_msgTypes[17]
+	mi := &file_flit_v1_system_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1109,7 +1181,7 @@ func (x *ModelCallDebug) String() string {
 func (*ModelCallDebug) ProtoMessage() {}
 
 func (x *ModelCallDebug) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[17]
+	mi := &file_flit_v1_system_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1122,7 +1194,7 @@ func (x *ModelCallDebug) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCallDebug.ProtoReflect.Descriptor instead.
 func (*ModelCallDebug) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{17}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ModelCallDebug) GetMessageId() string {
@@ -1230,7 +1302,7 @@ type ModelLimitDebug struct {
 
 func (x *ModelLimitDebug) Reset() {
 	*x = ModelLimitDebug{}
-	mi := &file_flit_v1_system_proto_msgTypes[18]
+	mi := &file_flit_v1_system_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1242,7 +1314,7 @@ func (x *ModelLimitDebug) String() string {
 func (*ModelLimitDebug) ProtoMessage() {}
 
 func (x *ModelLimitDebug) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_system_proto_msgTypes[18]
+	mi := &file_flit_v1_system_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1255,7 +1327,7 @@ func (x *ModelLimitDebug) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelLimitDebug.ProtoReflect.Descriptor instead.
 func (*ModelLimitDebug) Descriptor() ([]byte, []int) {
-	return file_flit_v1_system_proto_rawDescGZIP(), []int{18}
+	return file_flit_v1_system_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ModelLimitDebug) GetProvider() string {
@@ -1310,13 +1382,18 @@ const file_flit_v1_system_proto_rawDesc = "" +
 	"\x04arch\x18\x06 \x01(\tR\x04arch\x12\x1f\n" +
 	"\vapi_version\x18\a \x01(\tR\n" +
 	"apiVersion\"\x0f\n" +
-	"\rHealthRequest\"\x96\x01\n" +
+	"\rHealthRequest\"\xca\x01\n" +
 	"\x0eHealthResponse\x126\n" +
-	"\x06status\x18\x01 \x01(\x0e2\x1e.flit.v1.HealthResponse.StatusR\x06status\"L\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x1e.flit.v1.HealthResponse.StatusR\x06status\x122\n" +
+	"\bwarnings\x18\x02 \x03(\v2\x16.flit.v1.HealthWarningR\bwarnings\"L\n" +
 	"\x06Status\x12\x16\n" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eSTATUS_SERVING\x10\x01\x12\x16\n" +
-	"\x12STATUS_NOT_SERVING\x10\x02\"\x1a\n" +
+	"\x12STATUS_NOT_SERVING\x10\x02\"k\n" +
+	"\rHealthWarning\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x120\n" +
+	"\x05since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\x1a\n" +
 	"\x18CreatePairingCodeRequest\"\x8b\x01\n" +
 	"\x19CreatePairingCodeResponse\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12;\n" +
@@ -1424,68 +1501,71 @@ func file_flit_v1_system_proto_rawDescGZIP() []byte {
 }
 
 var file_flit_v1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_flit_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_flit_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_flit_v1_system_proto_goTypes = []any{
 	(HealthResponse_Status)(0),        // 0: flit.v1.HealthResponse.Status
 	(*VersionRequest)(nil),            // 1: flit.v1.VersionRequest
 	(*VersionResponse)(nil),           // 2: flit.v1.VersionResponse
 	(*HealthRequest)(nil),             // 3: flit.v1.HealthRequest
 	(*HealthResponse)(nil),            // 4: flit.v1.HealthResponse
-	(*CreatePairingCodeRequest)(nil),  // 5: flit.v1.CreatePairingCodeRequest
-	(*CreatePairingCodeResponse)(nil), // 6: flit.v1.CreatePairingCodeResponse
-	(*PairRequest)(nil),               // 7: flit.v1.PairRequest
-	(*PairResponse)(nil),              // 8: flit.v1.PairResponse
-	(*Device)(nil),                    // 9: flit.v1.Device
-	(*ListDevicesRequest)(nil),        // 10: flit.v1.ListDevicesRequest
-	(*ListDevicesResponse)(nil),       // 11: flit.v1.ListDevicesResponse
-	(*RevokeDeviceRequest)(nil),       // 12: flit.v1.RevokeDeviceRequest
-	(*RevokeDeviceResponse)(nil),      // 13: flit.v1.RevokeDeviceResponse
-	(*DebugDumpRequest)(nil),          // 14: flit.v1.DebugDumpRequest
-	(*DebugDumpResponse)(nil),         // 15: flit.v1.DebugDumpResponse
-	(*SessionDebug)(nil),              // 16: flit.v1.SessionDebug
-	(*ToolDebug)(nil),                 // 17: flit.v1.ToolDebug
-	(*ModelCallDebug)(nil),            // 18: flit.v1.ModelCallDebug
-	(*ModelLimitDebug)(nil),           // 19: flit.v1.ModelLimitDebug
-	(*timestamppb.Timestamp)(nil),     // 20: google.protobuf.Timestamp
-	(TaskState)(0),                    // 21: flit.v1.TaskState
+	(*HealthWarning)(nil),             // 5: flit.v1.HealthWarning
+	(*CreatePairingCodeRequest)(nil),  // 6: flit.v1.CreatePairingCodeRequest
+	(*CreatePairingCodeResponse)(nil), // 7: flit.v1.CreatePairingCodeResponse
+	(*PairRequest)(nil),               // 8: flit.v1.PairRequest
+	(*PairResponse)(nil),              // 9: flit.v1.PairResponse
+	(*Device)(nil),                    // 10: flit.v1.Device
+	(*ListDevicesRequest)(nil),        // 11: flit.v1.ListDevicesRequest
+	(*ListDevicesResponse)(nil),       // 12: flit.v1.ListDevicesResponse
+	(*RevokeDeviceRequest)(nil),       // 13: flit.v1.RevokeDeviceRequest
+	(*RevokeDeviceResponse)(nil),      // 14: flit.v1.RevokeDeviceResponse
+	(*DebugDumpRequest)(nil),          // 15: flit.v1.DebugDumpRequest
+	(*DebugDumpResponse)(nil),         // 16: flit.v1.DebugDumpResponse
+	(*SessionDebug)(nil),              // 17: flit.v1.SessionDebug
+	(*ToolDebug)(nil),                 // 18: flit.v1.ToolDebug
+	(*ModelCallDebug)(nil),            // 19: flit.v1.ModelCallDebug
+	(*ModelLimitDebug)(nil),           // 20: flit.v1.ModelLimitDebug
+	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
+	(TaskState)(0),                    // 22: flit.v1.TaskState
 }
 var file_flit_v1_system_proto_depIdxs = []int32{
 	0,  // 0: flit.v1.HealthResponse.status:type_name -> flit.v1.HealthResponse.Status
-	20, // 1: flit.v1.CreatePairingCodeResponse.expire_time:type_name -> google.protobuf.Timestamp
-	9,  // 2: flit.v1.PairResponse.device:type_name -> flit.v1.Device
-	20, // 3: flit.v1.Device.create_time:type_name -> google.protobuf.Timestamp
-	20, // 4: flit.v1.Device.last_seen_time:type_name -> google.protobuf.Timestamp
-	20, // 5: flit.v1.Device.revoke_time:type_name -> google.protobuf.Timestamp
-	9,  // 6: flit.v1.ListDevicesResponse.devices:type_name -> flit.v1.Device
-	20, // 7: flit.v1.DebugDumpResponse.time:type_name -> google.protobuf.Timestamp
-	16, // 8: flit.v1.DebugDumpResponse.sessions:type_name -> flit.v1.SessionDebug
-	19, // 9: flit.v1.DebugDumpResponse.limits:type_name -> flit.v1.ModelLimitDebug
-	21, // 10: flit.v1.SessionDebug.state:type_name -> flit.v1.TaskState
-	20, // 11: flit.v1.SessionDebug.last_event_time:type_name -> google.protobuf.Timestamp
-	18, // 12: flit.v1.SessionDebug.call:type_name -> flit.v1.ModelCallDebug
-	17, // 13: flit.v1.SessionDebug.tool:type_name -> flit.v1.ToolDebug
-	18, // 14: flit.v1.SessionDebug.subagent_calls:type_name -> flit.v1.ModelCallDebug
-	20, // 15: flit.v1.ToolDebug.start_time:type_name -> google.protobuf.Timestamp
-	20, // 16: flit.v1.ModelCallDebug.sent_time:type_name -> google.protobuf.Timestamp
-	1,  // 17: flit.v1.SystemService.Version:input_type -> flit.v1.VersionRequest
-	3,  // 18: flit.v1.SystemService.Health:input_type -> flit.v1.HealthRequest
-	5,  // 19: flit.v1.SystemService.CreatePairingCode:input_type -> flit.v1.CreatePairingCodeRequest
-	7,  // 20: flit.v1.SystemService.Pair:input_type -> flit.v1.PairRequest
-	10, // 21: flit.v1.SystemService.ListDevices:input_type -> flit.v1.ListDevicesRequest
-	12, // 22: flit.v1.SystemService.RevokeDevice:input_type -> flit.v1.RevokeDeviceRequest
-	14, // 23: flit.v1.SystemService.DebugDump:input_type -> flit.v1.DebugDumpRequest
-	2,  // 24: flit.v1.SystemService.Version:output_type -> flit.v1.VersionResponse
-	4,  // 25: flit.v1.SystemService.Health:output_type -> flit.v1.HealthResponse
-	6,  // 26: flit.v1.SystemService.CreatePairingCode:output_type -> flit.v1.CreatePairingCodeResponse
-	8,  // 27: flit.v1.SystemService.Pair:output_type -> flit.v1.PairResponse
-	11, // 28: flit.v1.SystemService.ListDevices:output_type -> flit.v1.ListDevicesResponse
-	13, // 29: flit.v1.SystemService.RevokeDevice:output_type -> flit.v1.RevokeDeviceResponse
-	15, // 30: flit.v1.SystemService.DebugDump:output_type -> flit.v1.DebugDumpResponse
-	24, // [24:31] is the sub-list for method output_type
-	17, // [17:24] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	5,  // 1: flit.v1.HealthResponse.warnings:type_name -> flit.v1.HealthWarning
+	21, // 2: flit.v1.HealthWarning.since:type_name -> google.protobuf.Timestamp
+	21, // 3: flit.v1.CreatePairingCodeResponse.expire_time:type_name -> google.protobuf.Timestamp
+	10, // 4: flit.v1.PairResponse.device:type_name -> flit.v1.Device
+	21, // 5: flit.v1.Device.create_time:type_name -> google.protobuf.Timestamp
+	21, // 6: flit.v1.Device.last_seen_time:type_name -> google.protobuf.Timestamp
+	21, // 7: flit.v1.Device.revoke_time:type_name -> google.protobuf.Timestamp
+	10, // 8: flit.v1.ListDevicesResponse.devices:type_name -> flit.v1.Device
+	21, // 9: flit.v1.DebugDumpResponse.time:type_name -> google.protobuf.Timestamp
+	17, // 10: flit.v1.DebugDumpResponse.sessions:type_name -> flit.v1.SessionDebug
+	20, // 11: flit.v1.DebugDumpResponse.limits:type_name -> flit.v1.ModelLimitDebug
+	22, // 12: flit.v1.SessionDebug.state:type_name -> flit.v1.TaskState
+	21, // 13: flit.v1.SessionDebug.last_event_time:type_name -> google.protobuf.Timestamp
+	19, // 14: flit.v1.SessionDebug.call:type_name -> flit.v1.ModelCallDebug
+	18, // 15: flit.v1.SessionDebug.tool:type_name -> flit.v1.ToolDebug
+	19, // 16: flit.v1.SessionDebug.subagent_calls:type_name -> flit.v1.ModelCallDebug
+	21, // 17: flit.v1.ToolDebug.start_time:type_name -> google.protobuf.Timestamp
+	21, // 18: flit.v1.ModelCallDebug.sent_time:type_name -> google.protobuf.Timestamp
+	1,  // 19: flit.v1.SystemService.Version:input_type -> flit.v1.VersionRequest
+	3,  // 20: flit.v1.SystemService.Health:input_type -> flit.v1.HealthRequest
+	6,  // 21: flit.v1.SystemService.CreatePairingCode:input_type -> flit.v1.CreatePairingCodeRequest
+	8,  // 22: flit.v1.SystemService.Pair:input_type -> flit.v1.PairRequest
+	11, // 23: flit.v1.SystemService.ListDevices:input_type -> flit.v1.ListDevicesRequest
+	13, // 24: flit.v1.SystemService.RevokeDevice:input_type -> flit.v1.RevokeDeviceRequest
+	15, // 25: flit.v1.SystemService.DebugDump:input_type -> flit.v1.DebugDumpRequest
+	2,  // 26: flit.v1.SystemService.Version:output_type -> flit.v1.VersionResponse
+	4,  // 27: flit.v1.SystemService.Health:output_type -> flit.v1.HealthResponse
+	7,  // 28: flit.v1.SystemService.CreatePairingCode:output_type -> flit.v1.CreatePairingCodeResponse
+	9,  // 29: flit.v1.SystemService.Pair:output_type -> flit.v1.PairResponse
+	12, // 30: flit.v1.SystemService.ListDevices:output_type -> flit.v1.ListDevicesResponse
+	14, // 31: flit.v1.SystemService.RevokeDevice:output_type -> flit.v1.RevokeDeviceResponse
+	16, // 32: flit.v1.SystemService.DebugDump:output_type -> flit.v1.DebugDumpResponse
+	26, // [26:33] is the sub-list for method output_type
+	19, // [19:26] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_flit_v1_system_proto_init() }
@@ -1500,7 +1580,7 @@ func file_flit_v1_system_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_flit_v1_system_proto_rawDesc), len(file_flit_v1_system_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   19,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

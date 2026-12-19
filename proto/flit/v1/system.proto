@@ -81,6 +81,17 @@ message HealthResponse {
   }
 
   Status status = 1;
+  // Problems the server can run with but the user should know about.
+  repeated HealthWarning warnings = 2;
+}
+
+// HealthWarning is one problem Health reports.
+message HealthWarning {
+  // Stable id, e.g. "safety_check_self_test".
+  string id = 1;
+  // What is wrong and what it means, in a sentence or two.
+  string message = 2;
+  google.protobuf.Timestamp since = 3;
 }
 
 message CreatePairingCodeRequest {}

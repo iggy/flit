@@ -124,6 +124,80 @@ type permissionCheck struct {
 	// SubagentToolCallID is set when a subagent's command was checked:
 	// the agent tool call running it (ToolCallID is the subagent's own).
 	SubagentToolCallID string `json:"subagent_tool_call_id,omitempty"`
+	// Everything below is empty on checks by a prompted chat model made
+	// before decision models existed, and left out then.
+	//
+	// Protocol is "chat" or "decisions"; Mode (decisions) is "shadow" or
+	// "enforce".
+	Protocol string `json:"protocol,omitempty"`
+	Mode     string `json:"mode,omitempty"`
+	// ModelVerdict is what the check itself concluded, as Verdict is spelled.
+	// It differs from Verdict in shadow mode, where the user is asked
+	// whatever the check concluded.
+	ModelVerdict string `json:"model_verdict,omitempty"`
+	// Probabilities are each question's probability (decisions); Refused
+	// lists the questions the model declined.
+	Probabilities map[string]float64 `json:"probabilities,omitempty"`
+	Refused       []string           `json:"refused,omitempty"`
+	// ErrorClass says why the check failed (verdict "error").
+	ErrorClass string `json:"error_class,omitempty"`
+	// AnsweredBy is the model that answered, as its endpoint named it.
+	AnsweredBy    string  `json:"answered_by,omitempty"`
+	RubricVersion string  `json:"rubric_version,omitempty"`
+	InputTokens   int64   `json:"input_tokens,omitempty"`
+	Cost          float64 `json:"cost,omitempty"`
+}
+
+// safetyCheckStats counts a session's safety checks, subagents' included.
+type safetyCheckStats struct {
+	Checks int `json:"checks"`
+	// Cleared checks let the command run without asking (verdict safe);
+	// Asked ones asked the user (including every check in shadow mode);
+	// Blocked ones refused it; Failed ones didn't work (verdict error).
+	Cleared int `json:"cleared"`
+	Asked   int `json:"asked"`
+	Blocked int `json:"blocked"`
+	Failed  int `json:"failed"`
+	// FailuresByClass counts failed checks by error class ("error" when the
+	// check named none).
+	FailuresByClass map[string]int `json:"failures_by_class,omitempty"`
+	// WouldClear and WouldBlock count the checks that asked the user though
+	// the check itself concluded safe or block: what shadow mode would have
+	// done.
+	WouldClear  int     `json:"would_clear,omitempty"`
+	WouldBlock  int     `json:"would_block,omitempty"`
+	InputTokens int64   `json:"input_tokens,omitempty"`
+	Cost        float64 `json:"cost,omitempty"`
+}
+
+func (s *safetyCheckStats) add(c *flitv1.PermissionCheck) {
+	s.Checks++
+	switch c.Verdict {
+	case flitv1.PermissionVerdict_PERMISSION_VERDICT_SAFE:
+		s.Cleared++
+	case flitv1.PermissionVerdict_PERMISSION_VERDICT_ASK:
+		s.Asked++
+		switch c.ModelVerdict {
+		case flitv1.PermissionVerdict_PERMISSION_VERDICT_SAFE:
+			s.WouldClear++
+		case flitv1.PermissionVerdict_PERMISSION_VERDICT_BLOCK:
+			s.WouldBlock++
+		}
+	case flitv1.PermissionVerdict_PERMISSION_VERDICT_BLOCK:
+		s.Blocked++
+	case flitv1.PermissionVerdict_PERMISSION_VERDICT_ERROR:
+		s.Failed++
+		class := c.ErrorClass
+		if class == "" {
+			class = "error"
+		}
+		if s.FailuresByClass == nil {
+			s.FailuresByClass = map[string]int{}
+		}
+		s.FailuresByClass[class]++
+	}
+	s.InputTokens += c.InputTokens
+	s.Cost += c.Cost
 }
 
 type sessionRecord struct {
@@ -138,6 +212,9 @@ type sessionRecord struct {
 	Ratings       []rating  `json:"ratings"`
 	// Branches, for sessions that forked.
 	Branches []branch `json:"branches,omitempty"`
+	// SafetyCheck counts the session's safety checks (all of them, not only
+	// those of the exported turns); left out when it had none.
+	SafetyCheck *safetyCheckStats `json:"safety_check,omitempty"`
 }
 
 type branch struct {
@@ -308,11 +385,15 @@ func Write(ctx context.Context, st *store.Store, w io.Writer, opts Options) (Sta
 			}
 		}
 	}
-	if want(opts, "turn") {
-		checks, err := permissionChecks(ctx, st, sessionOrder)
+	var checks map[string][]permissionCheck
+	var checkStats map[string]*safetyCheckStats
+	if want(opts, "turn") || want(opts, "session") {
+		checks, checkStats, err = permissionChecks(ctx, st, sessionOrder)
 		if err != nil {
 			return stats, err
 		}
+	}
+	if want(opts, "turn") {
 		for _, id := range turnOrder {
 			t := turns[id]
 			t.rec.PermissionChecks = checks[id]
@@ -334,6 +415,7 @@ func Write(ctx context.Context, st *store.Store, w io.Writer, opts Options) (Sta
 		for _, id := range sessionOrder {
 			s := sessions[id]
 			s.Ratings = orEmpty(bySession[id])
+			s.SafetyCheck = checkStats[id]
 			if !keep(opts, s.Ratings) {
 				continue
 			}
@@ -397,14 +479,15 @@ func branchKind(k flitv1.BranchKind) string {
 }
 
 // permissionChecks reads the sessions' safety check verdicts from their
-// event logs, by turn (turnKey).
-func permissionChecks(ctx context.Context, st *store.Store, sessions []string) (map[string][]permissionCheck, error) {
+// event logs: by turn (turnKey), and counted by session.
+func permissionChecks(ctx context.Context, st *store.Store, sessions []string) (map[string][]permissionCheck, map[string]*safetyCheckStats, error) {
 	out := map[string][]permissionCheck{}
+	stats := map[string]*safetyCheckStats{}
 	for _, id := range sessions {
 		// A subagent's checks are among its own events.
 		evs, err := st.EventsOfKinds(ctx, id, "permission_check", "subagent_event")
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, ev := range evs {
 			c, sub := ev.GetPermissionCheck(), ""
@@ -414,15 +497,30 @@ func permissionChecks(ctx context.Context, st *store.Store, sessions []string) (
 			if c == nil {
 				continue
 			}
-			verdict := strings.ToLower(strings.TrimPrefix(c.Verdict.String(), "PERMISSION_VERDICT_"))
 			k := turnKey(c.TurnId, ev.BranchId)
 			out[k] = append(out[k], permissionCheck{
-				ToolCallID: c.ToolCallId, Command: c.Command, Verdict: verdict, Reason: c.Reason,
+				ToolCallID: c.ToolCallId, Command: c.Command, Verdict: strings.ToLower(strings.TrimPrefix(c.Verdict.String(), "PERMISSION_VERDICT_")), Reason: c.Reason,
 				Provider: c.Provider, Model: c.Model, ModelCallID: c.ModelCallId, SubagentToolCallID: sub,
+				Protocol: c.Protocol, Mode: c.Mode, ModelVerdict: modelVerdictName(c.ModelVerdict),
+				Probabilities: c.Probabilities, Refused: c.Refused, ErrorClass: c.ErrorClass, AnsweredBy: c.AnsweredBy,
+				RubricVersion: c.RubricVersion, InputTokens: c.InputTokens, Cost: c.Cost,
 			})
+			if stats[id] == nil {
+				stats[id] = &safetyCheckStats{}
+			}
+			stats[id].add(c)
 		}
 	}
-	return out, nil
+	return out, stats, nil
+}
+
+// modelVerdictName spells the check's own verdict like permissionCheck's
+// verdict ("safe", "ask", ...), or "" when it recorded none (old checks).
+func modelVerdictName(v flitv1.PermissionVerdict) string {
+	if v == flitv1.PermissionVerdict_PERMISSION_VERDICT_UNSPECIFIED {
+		return ""
+	}
+	return strings.ToLower(strings.TrimPrefix(v.String(), "PERMISSION_VERDICT_"))
 }
 
 func orEmpty(rs []rating) []rating {

@@ -3984,6 +3984,7 @@ type Event struct {
 	//	*Event_JobNoticeDelivered
 	//	*Event_StatusUpdated
 	//	*Event_LongTurn
+	//	*Event_SafetyCheckFailing
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4495,6 +4496,15 @@ func (x *Event) GetLongTurn() *LongTurn {
 	return nil
 }
 
+func (x *Event) GetSafetyCheckFailing() *SafetyCheckFailing {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_SafetyCheckFailing); ok {
+			return x.SafetyCheckFailing
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -4695,6 +4705,10 @@ type Event_LongTurn struct {
 	LongTurn *LongTurn `protobuf:"bytes,58,opt,name=long_turn,json=longTurn,proto3,oneof"`
 }
 
+type Event_SafetyCheckFailing struct {
+	SafetyCheckFailing *SafetyCheckFailing `protobuf:"bytes,59,opt,name=safety_check_failing,json=safetyCheckFailing,proto3,oneof"`
+}
+
 func (*Event_MessageStarted) isEvent_Payload() {}
 
 func (*Event_TextDelta) isEvent_Payload() {}
@@ -4792,6 +4806,8 @@ func (*Event_JobNoticeDelivered) isEvent_Payload() {}
 func (*Event_StatusUpdated) isEvent_Payload() {}
 
 func (*Event_LongTurn) isEvent_Payload() {}
+
+func (*Event_SafetyCheckFailing) isEvent_Payload() {}
 
 // MessageStarted opens a message. Its text arrives as TextDelta events and
 // it ends with MessageDone.
@@ -6566,8 +6582,39 @@ type PermissionCheck struct {
 	Provider string `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`
 	Model    string `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
 	// The recorded model call (see flit export) and the turn it ran in.
-	ModelCallId   string `protobuf:"bytes,7,opt,name=model_call_id,json=modelCallId,proto3" json:"model_call_id,omitempty"`
-	TurnId        string `protobuf:"bytes,8,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	ModelCallId string `protobuf:"bytes,7,opt,name=model_call_id,json=modelCallId,proto3" json:"model_call_id,omitempty"`
+	TurnId      string `protobuf:"bytes,8,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	// How the check talks to its model: "chat" (a prompted chat model) or
+	// "decisions" (a decision model; see docs/shell.md). Empty on checks
+	// recorded before this field existed (chat).
+	Protocol string `protobuf:"bytes,9,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	// For decisions: "shadow" (verdict is always ASK; model_verdict is what
+	// the check would have done) or "enforce".
+	Mode string `protobuf:"bytes,10,opt,name=mode,proto3" json:"mode,omitempty"`
+	// What the check itself concluded. verdict is what happened: they differ
+	// in shadow mode, where the user is asked whatever the check concluded.
+	ModelVerdict PermissionVerdict `protobuf:"varint,11,opt,name=model_verdict,json=modelVerdict,proto3,enum=flit.v1.PermissionVerdict" json:"model_verdict,omitempty"`
+	// For decisions: each question's probability, by question name
+	// (reversible, harmful, serves_task). Refused questions are missing and
+	// listed in refused.
+	Probabilities map[string]float64 `protobuf:"bytes,12,rep,name=probabilities,proto3" json:"probabilities,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
+	Refused       []string           `protobuf:"bytes,13,rep,name=refused,proto3" json:"refused,omitempty"`
+	// Why the check failed: timeout, rate_limited, http, malformed, auth or
+	// unsupported (a decisions request), config (the provider's headers),
+	// error (a chat request), with verdict ERROR; or model_mismatch, with
+	// verdict ASK, when a model other than the configured one answered.
+	// Empty when the check got a usable answer.
+	ErrorClass string `protobuf:"bytes,14,opt,name=error_class,json=errorClass,proto3" json:"error_class,omitempty"`
+	// The model that answered, as the endpoint named it (may differ from
+	// model: a gateway's upstream name, or another model after a failover).
+	AnsweredBy string `protobuf:"bytes,15,opt,name=answered_by,json=answeredBy,proto3" json:"answered_by,omitempty"`
+	// Identifies the questions' wording; verdicts are comparable only within
+	// one version.
+	RubricVersion string `protobuf:"bytes,16,opt,name=rubric_version,json=rubricVersion,proto3" json:"rubric_version,omitempty"`
+	// Input tokens and cost (as the endpoint reported it, usually USD; 0 if
+	// not reported) over the check's requests.
+	InputTokens   int64   `protobuf:"varint,17,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
+	Cost          float64 `protobuf:"fixed64,18,opt,name=cost,proto3" json:"cost,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6658,6 +6705,156 @@ func (x *PermissionCheck) GetTurnId() string {
 	return ""
 }
 
+func (x *PermissionCheck) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+func (x *PermissionCheck) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *PermissionCheck) GetModelVerdict() PermissionVerdict {
+	if x != nil {
+		return x.ModelVerdict
+	}
+	return PermissionVerdict_PERMISSION_VERDICT_UNSPECIFIED
+}
+
+func (x *PermissionCheck) GetProbabilities() map[string]float64 {
+	if x != nil {
+		return x.Probabilities
+	}
+	return nil
+}
+
+func (x *PermissionCheck) GetRefused() []string {
+	if x != nil {
+		return x.Refused
+	}
+	return nil
+}
+
+func (x *PermissionCheck) GetErrorClass() string {
+	if x != nil {
+		return x.ErrorClass
+	}
+	return ""
+}
+
+func (x *PermissionCheck) GetAnsweredBy() string {
+	if x != nil {
+		return x.AnsweredBy
+	}
+	return ""
+}
+
+func (x *PermissionCheck) GetRubricVersion() string {
+	if x != nil {
+		return x.RubricVersion
+	}
+	return ""
+}
+
+func (x *PermissionCheck) GetInputTokens() int64 {
+	if x != nil {
+		return x.InputTokens
+	}
+	return 0
+}
+
+func (x *PermissionCheck) GetCost() float64 {
+	if x != nil {
+		return x.Cost
+	}
+	return 0
+}
+
+// SafetyCheckFailing says the shell safety check isn't working, so the user
+// is being asked about every command it would have rated. Sent once per
+// streak of failures in a turn's session (after 3 transient failures in a
+// row, or the first configuration failure: a bad key, a model or provider
+// that can't answer, another model answering), and at the start of a
+// session's first turn while the check's self-test is failing.
+type SafetyCheckFailing struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Failures in a row so far; 0 for a self-test notice.
+	Failures int32 `protobuf:"varint,1,opt,name=failures,proto3" json:"failures,omitempty"`
+	// The last failure's class (see PermissionCheck.error_class; for the
+	// self-test also wrong_answer: a known command got the wrong verdict)
+	// and message.
+	ErrorClass string `protobuf:"bytes,2,opt,name=error_class,json=errorClass,proto3" json:"error_class,omitempty"`
+	Message    string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	// Set when this is the self-test (known-answer test run when the config
+	// loads) failing rather than a streak.
+	SelfTest      bool `protobuf:"varint,4,opt,name=self_test,json=selfTest,proto3" json:"self_test,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SafetyCheckFailing) Reset() {
+	*x = SafetyCheckFailing{}
+	mi := &file_flit_v1_session_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SafetyCheckFailing) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SafetyCheckFailing) ProtoMessage() {}
+
+func (x *SafetyCheckFailing) ProtoReflect() protoreflect.Message {
+	mi := &file_flit_v1_session_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SafetyCheckFailing.ProtoReflect.Descriptor instead.
+func (*SafetyCheckFailing) Descriptor() ([]byte, []int) {
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *SafetyCheckFailing) GetFailures() int32 {
+	if x != nil {
+		return x.Failures
+	}
+	return 0
+}
+
+func (x *SafetyCheckFailing) GetErrorClass() string {
+	if x != nil {
+		return x.ErrorClass
+	}
+	return ""
+}
+
+func (x *SafetyCheckFailing) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *SafetyCheckFailing) GetSelfTest() bool {
+	if x != nil {
+		return x.SelfTest
+	}
+	return false
+}
+
 // ModelCallStarted is a request to the model for message message_id being
 // sent. With the ModelCallEnded that follows (and the PromptProgress
 // between) it shows where a slow or frozen call is: a call with no end is
@@ -6677,7 +6874,7 @@ type ModelCallStarted struct {
 
 func (x *ModelCallStarted) Reset() {
 	*x = ModelCallStarted{}
-	mi := &file_flit_v1_session_proto_msgTypes[81]
+	mi := &file_flit_v1_session_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6689,7 +6886,7 @@ func (x *ModelCallStarted) String() string {
 func (*ModelCallStarted) ProtoMessage() {}
 
 func (x *ModelCallStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[81]
+	mi := &file_flit_v1_session_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6702,7 +6899,7 @@ func (x *ModelCallStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCallStarted.ProtoReflect.Descriptor instead.
 func (*ModelCallStarted) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{81}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *ModelCallStarted) GetMessageId() string {
@@ -6752,7 +6949,7 @@ type PromptProgress struct {
 
 func (x *PromptProgress) Reset() {
 	*x = PromptProgress{}
-	mi := &file_flit_v1_session_proto_msgTypes[82]
+	mi := &file_flit_v1_session_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6764,7 +6961,7 @@ func (x *PromptProgress) String() string {
 func (*PromptProgress) ProtoMessage() {}
 
 func (x *PromptProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[82]
+	mi := &file_flit_v1_session_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6777,7 +6974,7 @@ func (x *PromptProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromptProgress.ProtoReflect.Descriptor instead.
 func (*PromptProgress) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{82}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *PromptProgress) GetMessageId() string {
@@ -6873,7 +7070,7 @@ type ModelCallEnded struct {
 
 func (x *ModelCallEnded) Reset() {
 	*x = ModelCallEnded{}
-	mi := &file_flit_v1_session_proto_msgTypes[83]
+	mi := &file_flit_v1_session_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6885,7 +7082,7 @@ func (x *ModelCallEnded) String() string {
 func (*ModelCallEnded) ProtoMessage() {}
 
 func (x *ModelCallEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[83]
+	mi := &file_flit_v1_session_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6898,7 +7095,7 @@ func (x *ModelCallEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCallEnded.ProtoReflect.Descriptor instead.
 func (*ModelCallEnded) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{83}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ModelCallEnded) GetMessageId() string {
@@ -7090,7 +7287,7 @@ type ModelServerState struct {
 
 func (x *ModelServerState) Reset() {
 	*x = ModelServerState{}
-	mi := &file_flit_v1_session_proto_msgTypes[84]
+	mi := &file_flit_v1_session_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7102,7 +7299,7 @@ func (x *ModelServerState) String() string {
 func (*ModelServerState) ProtoMessage() {}
 
 func (x *ModelServerState) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[84]
+	mi := &file_flit_v1_session_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7115,7 +7312,7 @@ func (x *ModelServerState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelServerState.ProtoReflect.Descriptor instead.
 func (*ModelServerState) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{84}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ModelServerState) GetModelState() string {
@@ -7185,7 +7382,7 @@ type LlamaSlot struct {
 
 func (x *LlamaSlot) Reset() {
 	*x = LlamaSlot{}
-	mi := &file_flit_v1_session_proto_msgTypes[85]
+	mi := &file_flit_v1_session_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7197,7 +7394,7 @@ func (x *LlamaSlot) String() string {
 func (*LlamaSlot) ProtoMessage() {}
 
 func (x *LlamaSlot) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[85]
+	mi := &file_flit_v1_session_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7210,7 +7407,7 @@ func (x *LlamaSlot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LlamaSlot.ProtoReflect.Descriptor instead.
 func (*LlamaSlot) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{85}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *LlamaSlot) GetId() int32 {
@@ -7298,7 +7495,7 @@ type MessageQueued struct {
 
 func (x *MessageQueued) Reset() {
 	*x = MessageQueued{}
-	mi := &file_flit_v1_session_proto_msgTypes[86]
+	mi := &file_flit_v1_session_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7310,7 +7507,7 @@ func (x *MessageQueued) String() string {
 func (*MessageQueued) ProtoMessage() {}
 
 func (x *MessageQueued) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[86]
+	mi := &file_flit_v1_session_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7323,7 +7520,7 @@ func (x *MessageQueued) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageQueued.ProtoReflect.Descriptor instead.
 func (*MessageQueued) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{86}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *MessageQueued) GetQueueId() string {
@@ -7360,7 +7557,7 @@ type QueuedMessageUpdated struct {
 
 func (x *QueuedMessageUpdated) Reset() {
 	*x = QueuedMessageUpdated{}
-	mi := &file_flit_v1_session_proto_msgTypes[87]
+	mi := &file_flit_v1_session_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7372,7 +7569,7 @@ func (x *QueuedMessageUpdated) String() string {
 func (*QueuedMessageUpdated) ProtoMessage() {}
 
 func (x *QueuedMessageUpdated) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[87]
+	mi := &file_flit_v1_session_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7385,7 +7582,7 @@ func (x *QueuedMessageUpdated) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueuedMessageUpdated.ProtoReflect.Descriptor instead.
 func (*QueuedMessageUpdated) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{87}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *QueuedMessageUpdated) GetQueueId() string {
@@ -7421,7 +7618,7 @@ type QueuedMessageDelivered struct {
 
 func (x *QueuedMessageDelivered) Reset() {
 	*x = QueuedMessageDelivered{}
-	mi := &file_flit_v1_session_proto_msgTypes[88]
+	mi := &file_flit_v1_session_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7433,7 +7630,7 @@ func (x *QueuedMessageDelivered) String() string {
 func (*QueuedMessageDelivered) ProtoMessage() {}
 
 func (x *QueuedMessageDelivered) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[88]
+	mi := &file_flit_v1_session_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7446,7 +7643,7 @@ func (x *QueuedMessageDelivered) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueuedMessageDelivered.ProtoReflect.Descriptor instead.
 func (*QueuedMessageDelivered) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{88}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *QueuedMessageDelivered) GetQueueId() string {
@@ -7482,7 +7679,7 @@ type ModelCallWaiting struct {
 
 func (x *ModelCallWaiting) Reset() {
 	*x = ModelCallWaiting{}
-	mi := &file_flit_v1_session_proto_msgTypes[89]
+	mi := &file_flit_v1_session_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7494,7 +7691,7 @@ func (x *ModelCallWaiting) String() string {
 func (*ModelCallWaiting) ProtoMessage() {}
 
 func (x *ModelCallWaiting) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[89]
+	mi := &file_flit_v1_session_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7507,7 +7704,7 @@ func (x *ModelCallWaiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCallWaiting.ProtoReflect.Descriptor instead.
 func (*ModelCallWaiting) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{89}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ModelCallWaiting) GetMessageId() string {
@@ -7558,7 +7755,7 @@ type PromptCache struct {
 
 func (x *PromptCache) Reset() {
 	*x = PromptCache{}
-	mi := &file_flit_v1_session_proto_msgTypes[90]
+	mi := &file_flit_v1_session_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7570,7 +7767,7 @@ func (x *PromptCache) String() string {
 func (*PromptCache) ProtoMessage() {}
 
 func (x *PromptCache) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[90]
+	mi := &file_flit_v1_session_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7583,7 +7780,7 @@ func (x *PromptCache) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromptCache.ProtoReflect.Descriptor instead.
 func (*PromptCache) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{90}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *PromptCache) GetAction() PromptCacheAction {
@@ -7647,7 +7844,7 @@ type ReasoningEndRequested struct {
 
 func (x *ReasoningEndRequested) Reset() {
 	*x = ReasoningEndRequested{}
-	mi := &file_flit_v1_session_proto_msgTypes[91]
+	mi := &file_flit_v1_session_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7659,7 +7856,7 @@ func (x *ReasoningEndRequested) String() string {
 func (*ReasoningEndRequested) ProtoMessage() {}
 
 func (x *ReasoningEndRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[91]
+	mi := &file_flit_v1_session_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7672,7 +7869,7 @@ func (x *ReasoningEndRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReasoningEndRequested.ProtoReflect.Descriptor instead.
 func (*ReasoningEndRequested) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{91}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *ReasoningEndRequested) GetMessageId() string {
@@ -7701,7 +7898,7 @@ type ReasoningEndIgnored struct {
 
 func (x *ReasoningEndIgnored) Reset() {
 	*x = ReasoningEndIgnored{}
-	mi := &file_flit_v1_session_proto_msgTypes[92]
+	mi := &file_flit_v1_session_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7713,7 +7910,7 @@ func (x *ReasoningEndIgnored) String() string {
 func (*ReasoningEndIgnored) ProtoMessage() {}
 
 func (x *ReasoningEndIgnored) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[92]
+	mi := &file_flit_v1_session_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7726,7 +7923,7 @@ func (x *ReasoningEndIgnored) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReasoningEndIgnored.ProtoReflect.Descriptor instead.
 func (*ReasoningEndIgnored) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{92}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *ReasoningEndIgnored) GetMessageId() string {
@@ -7759,7 +7956,7 @@ type CompactionStarted struct {
 
 func (x *CompactionStarted) Reset() {
 	*x = CompactionStarted{}
-	mi := &file_flit_v1_session_proto_msgTypes[93]
+	mi := &file_flit_v1_session_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7771,7 +7968,7 @@ func (x *CompactionStarted) String() string {
 func (*CompactionStarted) ProtoMessage() {}
 
 func (x *CompactionStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[93]
+	mi := &file_flit_v1_session_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7784,7 +7981,7 @@ func (x *CompactionStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactionStarted.ProtoReflect.Descriptor instead.
 func (*CompactionStarted) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{93}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *CompactionStarted) GetCompactionId() string {
@@ -7872,7 +8069,7 @@ type CompactionDone struct {
 
 func (x *CompactionDone) Reset() {
 	*x = CompactionDone{}
-	mi := &file_flit_v1_session_proto_msgTypes[94]
+	mi := &file_flit_v1_session_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7884,7 +8081,7 @@ func (x *CompactionDone) String() string {
 func (*CompactionDone) ProtoMessage() {}
 
 func (x *CompactionDone) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[94]
+	mi := &file_flit_v1_session_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7897,7 +8094,7 @@ func (x *CompactionDone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactionDone.ProtoReflect.Descriptor instead.
 func (*CompactionDone) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{94}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *CompactionDone) GetCompactionId() string {
@@ -8020,7 +8217,7 @@ type BranchCreated struct {
 
 func (x *BranchCreated) Reset() {
 	*x = BranchCreated{}
-	mi := &file_flit_v1_session_proto_msgTypes[95]
+	mi := &file_flit_v1_session_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8032,7 +8229,7 @@ func (x *BranchCreated) String() string {
 func (*BranchCreated) ProtoMessage() {}
 
 func (x *BranchCreated) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[95]
+	mi := &file_flit_v1_session_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8045,7 +8242,7 @@ func (x *BranchCreated) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchCreated.ProtoReflect.Descriptor instead.
 func (*BranchCreated) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{95}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *BranchCreated) GetBranchId() string {
@@ -8102,7 +8299,7 @@ type BranchSwitched struct {
 
 func (x *BranchSwitched) Reset() {
 	*x = BranchSwitched{}
-	mi := &file_flit_v1_session_proto_msgTypes[96]
+	mi := &file_flit_v1_session_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8114,7 +8311,7 @@ func (x *BranchSwitched) String() string {
 func (*BranchSwitched) ProtoMessage() {}
 
 func (x *BranchSwitched) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[96]
+	mi := &file_flit_v1_session_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8127,7 +8324,7 @@ func (x *BranchSwitched) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchSwitched.ProtoReflect.Descriptor instead.
 func (*BranchSwitched) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{96}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *BranchSwitched) GetBranchId() string {
@@ -8153,7 +8350,7 @@ type GitStatusRequest struct {
 
 func (x *GitStatusRequest) Reset() {
 	*x = GitStatusRequest{}
-	mi := &file_flit_v1_session_proto_msgTypes[97]
+	mi := &file_flit_v1_session_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8165,7 +8362,7 @@ func (x *GitStatusRequest) String() string {
 func (*GitStatusRequest) ProtoMessage() {}
 
 func (x *GitStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[97]
+	mi := &file_flit_v1_session_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8178,7 +8375,7 @@ func (x *GitStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitStatusRequest.ProtoReflect.Descriptor instead.
 func (*GitStatusRequest) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{97}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *GitStatusRequest) GetSessionId() string {
@@ -8211,7 +8408,7 @@ type GitFileChange struct {
 
 func (x *GitFileChange) Reset() {
 	*x = GitFileChange{}
-	mi := &file_flit_v1_session_proto_msgTypes[98]
+	mi := &file_flit_v1_session_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8223,7 +8420,7 @@ func (x *GitFileChange) String() string {
 func (*GitFileChange) ProtoMessage() {}
 
 func (x *GitFileChange) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[98]
+	mi := &file_flit_v1_session_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8236,7 +8433,7 @@ func (x *GitFileChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitFileChange.ProtoReflect.Descriptor instead.
 func (*GitFileChange) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{98}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *GitFileChange) GetPath() string {
@@ -8341,7 +8538,7 @@ type GitStatusResponse struct {
 
 func (x *GitStatusResponse) Reset() {
 	*x = GitStatusResponse{}
-	mi := &file_flit_v1_session_proto_msgTypes[99]
+	mi := &file_flit_v1_session_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8353,7 +8550,7 @@ func (x *GitStatusResponse) String() string {
 func (*GitStatusResponse) ProtoMessage() {}
 
 func (x *GitStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[99]
+	mi := &file_flit_v1_session_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8366,7 +8563,7 @@ func (x *GitStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitStatusResponse.ProtoReflect.Descriptor instead.
 func (*GitStatusResponse) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{99}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *GitStatusResponse) GetIsRepo() bool {
@@ -8502,7 +8699,7 @@ type GitDiffRequest struct {
 
 func (x *GitDiffRequest) Reset() {
 	*x = GitDiffRequest{}
-	mi := &file_flit_v1_session_proto_msgTypes[100]
+	mi := &file_flit_v1_session_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8514,7 +8711,7 @@ func (x *GitDiffRequest) String() string {
 func (*GitDiffRequest) ProtoMessage() {}
 
 func (x *GitDiffRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[100]
+	mi := &file_flit_v1_session_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8527,7 +8724,7 @@ func (x *GitDiffRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitDiffRequest.ProtoReflect.Descriptor instead.
 func (*GitDiffRequest) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{100}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *GitDiffRequest) GetSessionId() string {
@@ -8567,7 +8764,7 @@ type GitDiffResponse struct {
 
 func (x *GitDiffResponse) Reset() {
 	*x = GitDiffResponse{}
-	mi := &file_flit_v1_session_proto_msgTypes[101]
+	mi := &file_flit_v1_session_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8579,7 +8776,7 @@ func (x *GitDiffResponse) String() string {
 func (*GitDiffResponse) ProtoMessage() {}
 
 func (x *GitDiffResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[101]
+	mi := &file_flit_v1_session_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8592,7 +8789,7 @@ func (x *GitDiffResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitDiffResponse.ProtoReflect.Descriptor instead.
 func (*GitDiffResponse) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{101}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *GitDiffResponse) GetIsRepo() bool {
@@ -8653,7 +8850,7 @@ type CronRunStarted struct {
 
 func (x *CronRunStarted) Reset() {
 	*x = CronRunStarted{}
-	mi := &file_flit_v1_session_proto_msgTypes[102]
+	mi := &file_flit_v1_session_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8665,7 +8862,7 @@ func (x *CronRunStarted) String() string {
 func (*CronRunStarted) ProtoMessage() {}
 
 func (x *CronRunStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[102]
+	mi := &file_flit_v1_session_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8678,7 +8875,7 @@ func (x *CronRunStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CronRunStarted.ProtoReflect.Descriptor instead.
 func (*CronRunStarted) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{102}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *CronRunStarted) GetJob() string {
@@ -8773,7 +8970,7 @@ type WebhookRunStarted struct {
 
 func (x *WebhookRunStarted) Reset() {
 	*x = WebhookRunStarted{}
-	mi := &file_flit_v1_session_proto_msgTypes[103]
+	mi := &file_flit_v1_session_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8785,7 +8982,7 @@ func (x *WebhookRunStarted) String() string {
 func (*WebhookRunStarted) ProtoMessage() {}
 
 func (x *WebhookRunStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[103]
+	mi := &file_flit_v1_session_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8798,7 +8995,7 @@ func (x *WebhookRunStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebhookRunStarted.ProtoReflect.Descriptor instead.
 func (*WebhookRunStarted) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{103}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *WebhookRunStarted) GetHook() string {
@@ -8900,7 +9097,7 @@ type SubagentStarted struct {
 
 func (x *SubagentStarted) Reset() {
 	*x = SubagentStarted{}
-	mi := &file_flit_v1_session_proto_msgTypes[104]
+	mi := &file_flit_v1_session_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8912,7 +9109,7 @@ func (x *SubagentStarted) String() string {
 func (*SubagentStarted) ProtoMessage() {}
 
 func (x *SubagentStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[104]
+	mi := &file_flit_v1_session_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8925,7 +9122,7 @@ func (x *SubagentStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubagentStarted.ProtoReflect.Descriptor instead.
 func (*SubagentStarted) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{104}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *SubagentStarted) GetToolCallId() string {
@@ -8995,7 +9192,7 @@ type SubagentEvent struct {
 
 func (x *SubagentEvent) Reset() {
 	*x = SubagentEvent{}
-	mi := &file_flit_v1_session_proto_msgTypes[105]
+	mi := &file_flit_v1_session_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9007,7 +9204,7 @@ func (x *SubagentEvent) String() string {
 func (*SubagentEvent) ProtoMessage() {}
 
 func (x *SubagentEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[105]
+	mi := &file_flit_v1_session_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9020,7 +9217,7 @@ func (x *SubagentEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubagentEvent.ProtoReflect.Descriptor instead.
 func (*SubagentEvent) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{105}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *SubagentEvent) GetToolCallId() string {
@@ -9053,7 +9250,7 @@ type SubagentDone struct {
 
 func (x *SubagentDone) Reset() {
 	*x = SubagentDone{}
-	mi := &file_flit_v1_session_proto_msgTypes[106]
+	mi := &file_flit_v1_session_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9065,7 +9262,7 @@ func (x *SubagentDone) String() string {
 func (*SubagentDone) ProtoMessage() {}
 
 func (x *SubagentDone) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[106]
+	mi := &file_flit_v1_session_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9078,7 +9275,7 @@ func (x *SubagentDone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubagentDone.ProtoReflect.Descriptor instead.
 func (*SubagentDone) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{106}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *SubagentDone) GetToolCallId() string {
@@ -9133,7 +9330,7 @@ type WorktreeCreated struct {
 
 func (x *WorktreeCreated) Reset() {
 	*x = WorktreeCreated{}
-	mi := &file_flit_v1_session_proto_msgTypes[107]
+	mi := &file_flit_v1_session_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9145,7 +9342,7 @@ func (x *WorktreeCreated) String() string {
 func (*WorktreeCreated) ProtoMessage() {}
 
 func (x *WorktreeCreated) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[107]
+	mi := &file_flit_v1_session_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9158,7 +9355,7 @@ func (x *WorktreeCreated) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeCreated.ProtoReflect.Descriptor instead.
 func (*WorktreeCreated) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{107}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *WorktreeCreated) GetPath() string {
@@ -9210,7 +9407,7 @@ type WorktreeCopy struct {
 
 func (x *WorktreeCopy) Reset() {
 	*x = WorktreeCopy{}
-	mi := &file_flit_v1_session_proto_msgTypes[108]
+	mi := &file_flit_v1_session_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9222,7 +9419,7 @@ func (x *WorktreeCopy) String() string {
 func (*WorktreeCopy) ProtoMessage() {}
 
 func (x *WorktreeCopy) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[108]
+	mi := &file_flit_v1_session_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9235,7 +9432,7 @@ func (x *WorktreeCopy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeCopy.ProtoReflect.Descriptor instead.
 func (*WorktreeCopy) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{108}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *WorktreeCopy) GetPath() string {
@@ -9271,7 +9468,7 @@ type WorktreeSkipped struct {
 
 func (x *WorktreeSkipped) Reset() {
 	*x = WorktreeSkipped{}
-	mi := &file_flit_v1_session_proto_msgTypes[109]
+	mi := &file_flit_v1_session_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9283,7 +9480,7 @@ func (x *WorktreeSkipped) String() string {
 func (*WorktreeSkipped) ProtoMessage() {}
 
 func (x *WorktreeSkipped) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[109]
+	mi := &file_flit_v1_session_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9296,7 +9493,7 @@ func (x *WorktreeSkipped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeSkipped.ProtoReflect.Descriptor instead.
 func (*WorktreeSkipped) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{109}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *WorktreeSkipped) GetReason() string {
@@ -9321,7 +9518,7 @@ type WorktreeRemoved struct {
 
 func (x *WorktreeRemoved) Reset() {
 	*x = WorktreeRemoved{}
-	mi := &file_flit_v1_session_proto_msgTypes[110]
+	mi := &file_flit_v1_session_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9333,7 +9530,7 @@ func (x *WorktreeRemoved) String() string {
 func (*WorktreeRemoved) ProtoMessage() {}
 
 func (x *WorktreeRemoved) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[110]
+	mi := &file_flit_v1_session_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9346,7 +9543,7 @@ func (x *WorktreeRemoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeRemoved.ProtoReflect.Descriptor instead.
 func (*WorktreeRemoved) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{110}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *WorktreeRemoved) GetPath() string {
@@ -9391,7 +9588,7 @@ type WorktreeKept struct {
 
 func (x *WorktreeKept) Reset() {
 	*x = WorktreeKept{}
-	mi := &file_flit_v1_session_proto_msgTypes[111]
+	mi := &file_flit_v1_session_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9403,7 +9600,7 @@ func (x *WorktreeKept) String() string {
 func (*WorktreeKept) ProtoMessage() {}
 
 func (x *WorktreeKept) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[111]
+	mi := &file_flit_v1_session_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9416,7 +9613,7 @@ func (x *WorktreeKept) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeKept.ProtoReflect.Descriptor instead.
 func (*WorktreeKept) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{111}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *WorktreeKept) GetPath() string {
@@ -9449,7 +9646,7 @@ type RemoveWorktreeRequest struct {
 
 func (x *RemoveWorktreeRequest) Reset() {
 	*x = RemoveWorktreeRequest{}
-	mi := &file_flit_v1_session_proto_msgTypes[112]
+	mi := &file_flit_v1_session_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9461,7 +9658,7 @@ func (x *RemoveWorktreeRequest) String() string {
 func (*RemoveWorktreeRequest) ProtoMessage() {}
 
 func (x *RemoveWorktreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[112]
+	mi := &file_flit_v1_session_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9474,7 +9671,7 @@ func (x *RemoveWorktreeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveWorktreeRequest.ProtoReflect.Descriptor instead.
 func (*RemoveWorktreeRequest) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{112}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *RemoveWorktreeRequest) GetSessionId() string {
@@ -9496,7 +9693,7 @@ type RemoveWorktreeResponse struct {
 
 func (x *RemoveWorktreeResponse) Reset() {
 	*x = RemoveWorktreeResponse{}
-	mi := &file_flit_v1_session_proto_msgTypes[113]
+	mi := &file_flit_v1_session_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9508,7 +9705,7 @@ func (x *RemoveWorktreeResponse) String() string {
 func (*RemoveWorktreeResponse) ProtoMessage() {}
 
 func (x *RemoveWorktreeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_flit_v1_session_proto_msgTypes[113]
+	mi := &file_flit_v1_session_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9521,7 +9718,7 @@ func (x *RemoveWorktreeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveWorktreeResponse.ProtoReflect.Descriptor instead.
 func (*RemoveWorktreeResponse) Descriptor() ([]byte, []int) {
-	return file_flit_v1_session_proto_rawDescGZIP(), []int{113}
+	return file_flit_v1_session_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *RemoveWorktreeResponse) GetSession() *Session {
@@ -9768,7 +9965,7 @@ const file_flit_v1_session_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
 	"\x04yolo\x18\x02 \x01(\bR\x04yolo\"=\n" +
 	"\x0fSetYoloResponse\x12*\n" +
-	"\asession\x18\x01 \x01(\v2\x10.flit.v1.SessionR\asession\"\xa5\x1a\n" +
+	"\asession\x18\x01 \x01(\v2\x10.flit.v1.SessionR\asession\"\xf6\x1a\n" +
 	"\x05Event\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x10\n" +
@@ -9829,7 +10026,8 @@ const file_flit_v1_session_proto_rawDesc = "" +
 	"\bjob_done\x187 \x01(\v2\x10.flit.v1.JobDoneH\x00R\ajobDone\x12O\n" +
 	"\x14job_notice_delivered\x188 \x01(\v2\x1b.flit.v1.JobNoticeDeliveredH\x00R\x12jobNoticeDelivered\x12?\n" +
 	"\x0estatus_updated\x189 \x01(\v2\x16.flit.v1.StatusUpdatedH\x00R\rstatusUpdated\x120\n" +
-	"\tlong_turn\x18: \x01(\v2\x11.flit.v1.LongTurnH\x00R\blongTurnB\t\n" +
+	"\tlong_turn\x18: \x01(\v2\x11.flit.v1.LongTurnH\x00R\blongTurn\x12O\n" +
+	"\x14safety_check_failing\x18; \x01(\v2\x1b.flit.v1.SafetyCheckFailingH\x00R\x12safetyCheckFailingB\t\n" +
 	"\apayload\"\x84\x01\n" +
 	"\x0eMessageStarted\x12\x1d\n" +
 	"\n" +
@@ -9967,7 +10165,7 @@ const file_flit_v1_session_proto_rawDesc = "" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\"9\n" +
 	"\vYoloChanged\x12\x12\n" +
 	"\x04yolo\x18\x01 \x01(\bR\x04yolo\x12\x16\n" +
-	"\x06client\x18\x02 \x01(\tR\x06client\"\x8a\x02\n" +
+	"\x06client\x18\x02 \x01(\tR\x06client\"\xca\x05\n" +
 	"\x0fPermissionCheck\x12 \n" +
 	"\ftool_call_id\x18\x01 \x01(\tR\n" +
 	"toolCallId\x12\x18\n" +
@@ -9977,7 +10175,29 @@ const file_flit_v1_session_proto_rawDesc = "" +
 	"\bprovider\x18\x05 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x06 \x01(\tR\x05model\x12\"\n" +
 	"\rmodel_call_id\x18\a \x01(\tR\vmodelCallId\x12\x17\n" +
-	"\aturn_id\x18\b \x01(\tR\x06turnId\"\xa8\x01\n" +
+	"\aturn_id\x18\b \x01(\tR\x06turnId\x12\x1a\n" +
+	"\bprotocol\x18\t \x01(\tR\bprotocol\x12\x12\n" +
+	"\x04mode\x18\n" +
+	" \x01(\tR\x04mode\x12?\n" +
+	"\rmodel_verdict\x18\v \x01(\x0e2\x1a.flit.v1.PermissionVerdictR\fmodelVerdict\x12Q\n" +
+	"\rprobabilities\x18\f \x03(\v2+.flit.v1.PermissionCheck.ProbabilitiesEntryR\rprobabilities\x12\x18\n" +
+	"\arefused\x18\r \x03(\tR\arefused\x12\x1f\n" +
+	"\verror_class\x18\x0e \x01(\tR\n" +
+	"errorClass\x12\x1f\n" +
+	"\vanswered_by\x18\x0f \x01(\tR\n" +
+	"answeredBy\x12%\n" +
+	"\x0erubric_version\x18\x10 \x01(\tR\rrubricVersion\x12!\n" +
+	"\finput_tokens\x18\x11 \x01(\x03R\vinputTokens\x12\x12\n" +
+	"\x04cost\x18\x12 \x01(\x01R\x04cost\x1a@\n" +
+	"\x12ProbabilitiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\"\x88\x01\n" +
+	"\x12SafetyCheckFailing\x12\x1a\n" +
+	"\bfailures\x18\x01 \x01(\x05R\bfailures\x12\x1f\n" +
+	"\verror_class\x18\x02 \x01(\tR\n" +
+	"errorClass\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12\x1b\n" +
+	"\tself_test\x18\x04 \x01(\bR\bselfTest\"\xa8\x01\n" +
 	"\x10ModelCallStarted\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x18\n" +
@@ -10376,7 +10596,7 @@ func file_flit_v1_session_proto_rawDescGZIP() []byte {
 }
 
 var file_flit_v1_session_proto_enumTypes = make([]protoimpl.EnumInfo, 16)
-var file_flit_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 114)
+var file_flit_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 116)
 var file_flit_v1_session_proto_goTypes = []any{
 	(TaskState)(0),                      // 0: flit.v1.TaskState
 	(RatingTarget)(0),                   // 1: flit.v1.RatingTarget
@@ -10475,47 +10695,49 @@ var file_flit_v1_session_proto_goTypes = []any{
 	(*SessionMoved)(nil),                // 94: flit.v1.SessionMoved
 	(*YoloChanged)(nil),                 // 95: flit.v1.YoloChanged
 	(*PermissionCheck)(nil),             // 96: flit.v1.PermissionCheck
-	(*ModelCallStarted)(nil),            // 97: flit.v1.ModelCallStarted
-	(*PromptProgress)(nil),              // 98: flit.v1.PromptProgress
-	(*ModelCallEnded)(nil),              // 99: flit.v1.ModelCallEnded
-	(*ModelServerState)(nil),            // 100: flit.v1.ModelServerState
-	(*LlamaSlot)(nil),                   // 101: flit.v1.LlamaSlot
-	(*MessageQueued)(nil),               // 102: flit.v1.MessageQueued
-	(*QueuedMessageUpdated)(nil),        // 103: flit.v1.QueuedMessageUpdated
-	(*QueuedMessageDelivered)(nil),      // 104: flit.v1.QueuedMessageDelivered
-	(*ModelCallWaiting)(nil),            // 105: flit.v1.ModelCallWaiting
-	(*PromptCache)(nil),                 // 106: flit.v1.PromptCache
-	(*ReasoningEndRequested)(nil),       // 107: flit.v1.ReasoningEndRequested
-	(*ReasoningEndIgnored)(nil),         // 108: flit.v1.ReasoningEndIgnored
-	(*CompactionStarted)(nil),           // 109: flit.v1.CompactionStarted
-	(*CompactionDone)(nil),              // 110: flit.v1.CompactionDone
-	(*BranchCreated)(nil),               // 111: flit.v1.BranchCreated
-	(*BranchSwitched)(nil),              // 112: flit.v1.BranchSwitched
-	(*GitStatusRequest)(nil),            // 113: flit.v1.GitStatusRequest
-	(*GitFileChange)(nil),               // 114: flit.v1.GitFileChange
-	(*GitStatusResponse)(nil),           // 115: flit.v1.GitStatusResponse
-	(*GitDiffRequest)(nil),              // 116: flit.v1.GitDiffRequest
-	(*GitDiffResponse)(nil),             // 117: flit.v1.GitDiffResponse
-	(*CronRunStarted)(nil),              // 118: flit.v1.CronRunStarted
-	(*WebhookRunStarted)(nil),           // 119: flit.v1.WebhookRunStarted
-	(*SubagentStarted)(nil),             // 120: flit.v1.SubagentStarted
-	(*SubagentEvent)(nil),               // 121: flit.v1.SubagentEvent
-	(*SubagentDone)(nil),                // 122: flit.v1.SubagentDone
-	(*WorktreeCreated)(nil),             // 123: flit.v1.WorktreeCreated
-	(*WorktreeCopy)(nil),                // 124: flit.v1.WorktreeCopy
-	(*WorktreeSkipped)(nil),             // 125: flit.v1.WorktreeSkipped
-	(*WorktreeRemoved)(nil),             // 126: flit.v1.WorktreeRemoved
-	(*WorktreeKept)(nil),                // 127: flit.v1.WorktreeKept
-	(*RemoveWorktreeRequest)(nil),       // 128: flit.v1.RemoveWorktreeRequest
-	(*RemoveWorktreeResponse)(nil),      // 129: flit.v1.RemoveWorktreeResponse
-	(*timestamppb.Timestamp)(nil),       // 130: google.protobuf.Timestamp
-	(CronTrigger)(0),                    // 131: flit.v1.CronTrigger
-	(CronAsk)(0),                        // 132: flit.v1.CronAsk
+	(*SafetyCheckFailing)(nil),          // 97: flit.v1.SafetyCheckFailing
+	(*ModelCallStarted)(nil),            // 98: flit.v1.ModelCallStarted
+	(*PromptProgress)(nil),              // 99: flit.v1.PromptProgress
+	(*ModelCallEnded)(nil),              // 100: flit.v1.ModelCallEnded
+	(*ModelServerState)(nil),            // 101: flit.v1.ModelServerState
+	(*LlamaSlot)(nil),                   // 102: flit.v1.LlamaSlot
+	(*MessageQueued)(nil),               // 103: flit.v1.MessageQueued
+	(*QueuedMessageUpdated)(nil),        // 104: flit.v1.QueuedMessageUpdated
+	(*QueuedMessageDelivered)(nil),      // 105: flit.v1.QueuedMessageDelivered
+	(*ModelCallWaiting)(nil),            // 106: flit.v1.ModelCallWaiting
+	(*PromptCache)(nil),                 // 107: flit.v1.PromptCache
+	(*ReasoningEndRequested)(nil),       // 108: flit.v1.ReasoningEndRequested
+	(*ReasoningEndIgnored)(nil),         // 109: flit.v1.ReasoningEndIgnored
+	(*CompactionStarted)(nil),           // 110: flit.v1.CompactionStarted
+	(*CompactionDone)(nil),              // 111: flit.v1.CompactionDone
+	(*BranchCreated)(nil),               // 112: flit.v1.BranchCreated
+	(*BranchSwitched)(nil),              // 113: flit.v1.BranchSwitched
+	(*GitStatusRequest)(nil),            // 114: flit.v1.GitStatusRequest
+	(*GitFileChange)(nil),               // 115: flit.v1.GitFileChange
+	(*GitStatusResponse)(nil),           // 116: flit.v1.GitStatusResponse
+	(*GitDiffRequest)(nil),              // 117: flit.v1.GitDiffRequest
+	(*GitDiffResponse)(nil),             // 118: flit.v1.GitDiffResponse
+	(*CronRunStarted)(nil),              // 119: flit.v1.CronRunStarted
+	(*WebhookRunStarted)(nil),           // 120: flit.v1.WebhookRunStarted
+	(*SubagentStarted)(nil),             // 121: flit.v1.SubagentStarted
+	(*SubagentEvent)(nil),               // 122: flit.v1.SubagentEvent
+	(*SubagentDone)(nil),                // 123: flit.v1.SubagentDone
+	(*WorktreeCreated)(nil),             // 124: flit.v1.WorktreeCreated
+	(*WorktreeCopy)(nil),                // 125: flit.v1.WorktreeCopy
+	(*WorktreeSkipped)(nil),             // 126: flit.v1.WorktreeSkipped
+	(*WorktreeRemoved)(nil),             // 127: flit.v1.WorktreeRemoved
+	(*WorktreeKept)(nil),                // 128: flit.v1.WorktreeKept
+	(*RemoveWorktreeRequest)(nil),       // 129: flit.v1.RemoveWorktreeRequest
+	(*RemoveWorktreeResponse)(nil),      // 130: flit.v1.RemoveWorktreeResponse
+	nil,                                 // 131: flit.v1.PermissionCheck.ProbabilitiesEntry
+	(*timestamppb.Timestamp)(nil),       // 132: google.protobuf.Timestamp
+	(CronTrigger)(0),                    // 133: flit.v1.CronTrigger
+	(CronAsk)(0),                        // 134: flit.v1.CronAsk
 }
 var file_flit_v1_session_proto_depIdxs = []int32{
 	0,   // 0: flit.v1.Session.state:type_name -> flit.v1.TaskState
-	130, // 1: flit.v1.Session.create_time:type_name -> google.protobuf.Timestamp
-	130, // 2: flit.v1.Session.update_time:type_name -> google.protobuf.Timestamp
+	132, // 1: flit.v1.Session.create_time:type_name -> google.protobuf.Timestamp
+	132, // 2: flit.v1.Session.update_time:type_name -> google.protobuf.Timestamp
 	16,  // 3: flit.v1.CreateSessionResponse.session:type_name -> flit.v1.Session
 	16,  // 4: flit.v1.ListSessionsResponse.sessions:type_name -> flit.v1.Session
 	16,  // 5: flit.v1.GetSessionResponse.session:type_name -> flit.v1.Session
@@ -10532,7 +10754,7 @@ var file_flit_v1_session_proto_depIdxs = []int32{
 	16,  // 16: flit.v1.SetEffortResponse.session:type_name -> flit.v1.Session
 	16,  // 17: flit.v1.SetRoleResponse.session:type_name -> flit.v1.Session
 	16,  // 18: flit.v1.SetYoloResponse.session:type_name -> flit.v1.Session
-	130, // 19: flit.v1.Event.time:type_name -> google.protobuf.Timestamp
+	132, // 19: flit.v1.Event.time:type_name -> google.protobuf.Timestamp
 	70,  // 20: flit.v1.Event.message_started:type_name -> flit.v1.MessageStarted
 	71,  // 21: flit.v1.Event.text_delta:type_name -> flit.v1.TextDelta
 	72,  // 22: flit.v1.Event.reasoning_delta:type_name -> flit.v1.ReasoningDelta
@@ -10552,29 +10774,29 @@ var file_flit_v1_session_proto_depIdxs = []int32{
 	94,  // 36: flit.v1.Event.session_moved:type_name -> flit.v1.SessionMoved
 	95,  // 37: flit.v1.Event.yolo_changed:type_name -> flit.v1.YoloChanged
 	96,  // 38: flit.v1.Event.permission_check:type_name -> flit.v1.PermissionCheck
-	97,  // 39: flit.v1.Event.model_call_started:type_name -> flit.v1.ModelCallStarted
-	98,  // 40: flit.v1.Event.prompt_progress:type_name -> flit.v1.PromptProgress
-	99,  // 41: flit.v1.Event.model_call_ended:type_name -> flit.v1.ModelCallEnded
-	102, // 42: flit.v1.Event.message_queued:type_name -> flit.v1.MessageQueued
-	103, // 43: flit.v1.Event.queued_message_updated:type_name -> flit.v1.QueuedMessageUpdated
-	104, // 44: flit.v1.Event.queued_message_delivered:type_name -> flit.v1.QueuedMessageDelivered
-	105, // 45: flit.v1.Event.model_call_waiting:type_name -> flit.v1.ModelCallWaiting
-	106, // 46: flit.v1.Event.prompt_cache:type_name -> flit.v1.PromptCache
-	107, // 47: flit.v1.Event.reasoning_end_requested:type_name -> flit.v1.ReasoningEndRequested
-	108, // 48: flit.v1.Event.reasoning_end_ignored:type_name -> flit.v1.ReasoningEndIgnored
-	109, // 49: flit.v1.Event.compaction_started:type_name -> flit.v1.CompactionStarted
-	110, // 50: flit.v1.Event.compaction_done:type_name -> flit.v1.CompactionDone
-	111, // 51: flit.v1.Event.branch_created:type_name -> flit.v1.BranchCreated
-	112, // 52: flit.v1.Event.branch_switched:type_name -> flit.v1.BranchSwitched
-	118, // 53: flit.v1.Event.cron_run:type_name -> flit.v1.CronRunStarted
-	120, // 54: flit.v1.Event.subagent_started:type_name -> flit.v1.SubagentStarted
-	121, // 55: flit.v1.Event.subagent_event:type_name -> flit.v1.SubagentEvent
-	122, // 56: flit.v1.Event.subagent_done:type_name -> flit.v1.SubagentDone
-	123, // 57: flit.v1.Event.worktree_created:type_name -> flit.v1.WorktreeCreated
-	125, // 58: flit.v1.Event.worktree_skipped:type_name -> flit.v1.WorktreeSkipped
-	126, // 59: flit.v1.Event.worktree_removed:type_name -> flit.v1.WorktreeRemoved
-	127, // 60: flit.v1.Event.worktree_kept:type_name -> flit.v1.WorktreeKept
-	119, // 61: flit.v1.Event.webhook_run:type_name -> flit.v1.WebhookRunStarted
+	98,  // 39: flit.v1.Event.model_call_started:type_name -> flit.v1.ModelCallStarted
+	99,  // 40: flit.v1.Event.prompt_progress:type_name -> flit.v1.PromptProgress
+	100, // 41: flit.v1.Event.model_call_ended:type_name -> flit.v1.ModelCallEnded
+	103, // 42: flit.v1.Event.message_queued:type_name -> flit.v1.MessageQueued
+	104, // 43: flit.v1.Event.queued_message_updated:type_name -> flit.v1.QueuedMessageUpdated
+	105, // 44: flit.v1.Event.queued_message_delivered:type_name -> flit.v1.QueuedMessageDelivered
+	106, // 45: flit.v1.Event.model_call_waiting:type_name -> flit.v1.ModelCallWaiting
+	107, // 46: flit.v1.Event.prompt_cache:type_name -> flit.v1.PromptCache
+	108, // 47: flit.v1.Event.reasoning_end_requested:type_name -> flit.v1.ReasoningEndRequested
+	109, // 48: flit.v1.Event.reasoning_end_ignored:type_name -> flit.v1.ReasoningEndIgnored
+	110, // 49: flit.v1.Event.compaction_started:type_name -> flit.v1.CompactionStarted
+	111, // 50: flit.v1.Event.compaction_done:type_name -> flit.v1.CompactionDone
+	112, // 51: flit.v1.Event.branch_created:type_name -> flit.v1.BranchCreated
+	113, // 52: flit.v1.Event.branch_switched:type_name -> flit.v1.BranchSwitched
+	119, // 53: flit.v1.Event.cron_run:type_name -> flit.v1.CronRunStarted
+	121, // 54: flit.v1.Event.subagent_started:type_name -> flit.v1.SubagentStarted
+	122, // 55: flit.v1.Event.subagent_event:type_name -> flit.v1.SubagentEvent
+	123, // 56: flit.v1.Event.subagent_done:type_name -> flit.v1.SubagentDone
+	124, // 57: flit.v1.Event.worktree_created:type_name -> flit.v1.WorktreeCreated
+	126, // 58: flit.v1.Event.worktree_skipped:type_name -> flit.v1.WorktreeSkipped
+	127, // 59: flit.v1.Event.worktree_removed:type_name -> flit.v1.WorktreeRemoved
+	128, // 60: flit.v1.Event.worktree_kept:type_name -> flit.v1.WorktreeKept
+	120, // 61: flit.v1.Event.webhook_run:type_name -> flit.v1.WebhookRunStarted
 	86,  // 62: flit.v1.Event.role_changed:type_name -> flit.v1.RoleChanged
 	81,  // 63: flit.v1.Event.job_started:type_name -> flit.v1.JobStarted
 	82,  // 64: flit.v1.Event.job_output:type_name -> flit.v1.JobOutput
@@ -10582,95 +10804,98 @@ var file_flit_v1_session_proto_depIdxs = []int32{
 	85,  // 66: flit.v1.Event.job_notice_delivered:type_name -> flit.v1.JobNoticeDelivered
 	88,  // 67: flit.v1.Event.status_updated:type_name -> flit.v1.StatusUpdated
 	84,  // 68: flit.v1.Event.long_turn:type_name -> flit.v1.LongTurn
-	3,   // 69: flit.v1.MessageStarted.role:type_name -> flit.v1.Role
-	4,   // 70: flit.v1.PromptResolved.decision:type_name -> flit.v1.PromptDecision
-	0,   // 71: flit.v1.TaskStateChanged.state:type_name -> flit.v1.TaskState
-	5,   // 72: flit.v1.JobDone.outcome:type_name -> flit.v1.JobOutcome
-	90,  // 73: flit.v1.TodoUpdated.items:type_name -> flit.v1.TodoItem
-	6,   // 74: flit.v1.TodoItem.status:type_name -> flit.v1.TodoStatus
-	1,   // 75: flit.v1.Feedback.target:type_name -> flit.v1.RatingTarget
-	2,   // 76: flit.v1.Feedback.rating:type_name -> flit.v1.Rating
-	7,   // 77: flit.v1.PermissionCheck.verdict:type_name -> flit.v1.PermissionVerdict
-	8,   // 78: flit.v1.ModelCallEnded.outcome:type_name -> flit.v1.ModelCallOutcome
-	100, // 79: flit.v1.ModelCallEnded.server:type_name -> flit.v1.ModelServerState
-	101, // 80: flit.v1.ModelServerState.slots:type_name -> flit.v1.LlamaSlot
-	9,   // 81: flit.v1.ModelCallWaiting.reason:type_name -> flit.v1.ModelWaitReason
-	10,  // 82: flit.v1.PromptCache.action:type_name -> flit.v1.PromptCacheAction
-	11,  // 83: flit.v1.BranchCreated.kind:type_name -> flit.v1.BranchKind
-	13,  // 84: flit.v1.GitFileChange.status:type_name -> flit.v1.GitFileStatus
-	12,  // 85: flit.v1.GitStatusResponse.diff_base_kind:type_name -> flit.v1.GitDiffBase
-	114, // 86: flit.v1.GitStatusResponse.files:type_name -> flit.v1.GitFileChange
-	12,  // 87: flit.v1.GitDiffResponse.diff_base_kind:type_name -> flit.v1.GitDiffBase
-	131, // 88: flit.v1.CronRunStarted.trigger:type_name -> flit.v1.CronTrigger
-	130, // 89: flit.v1.CronRunStarted.scheduled_time:type_name -> google.protobuf.Timestamp
-	132, // 90: flit.v1.CronRunStarted.ask:type_name -> flit.v1.CronAsk
-	132, // 91: flit.v1.WebhookRunStarted.ask:type_name -> flit.v1.CronAsk
-	14,  // 92: flit.v1.SubagentStarted.kind:type_name -> flit.v1.SubagentKind
-	69,  // 93: flit.v1.SubagentEvent.event:type_name -> flit.v1.Event
-	15,  // 94: flit.v1.SubagentDone.outcome:type_name -> flit.v1.SubagentOutcome
-	124, // 95: flit.v1.WorktreeCreated.copies:type_name -> flit.v1.WorktreeCopy
-	16,  // 96: flit.v1.RemoveWorktreeResponse.session:type_name -> flit.v1.Session
-	17,  // 97: flit.v1.SessionService.CreateSession:input_type -> flit.v1.CreateSessionRequest
-	19,  // 98: flit.v1.SessionService.ListSessions:input_type -> flit.v1.ListSessionsRequest
-	21,  // 99: flit.v1.SessionService.GetSession:input_type -> flit.v1.GetSessionRequest
-	23,  // 100: flit.v1.SessionService.Attach:input_type -> flit.v1.AttachRequest
-	25,  // 101: flit.v1.SessionService.Send:input_type -> flit.v1.SendRequest
-	27,  // 102: flit.v1.SessionService.EditQueuedMessage:input_type -> flit.v1.EditQueuedMessageRequest
-	29,  // 103: flit.v1.SessionService.CancelQueuedMessage:input_type -> flit.v1.CancelQueuedMessageRequest
-	31,  // 104: flit.v1.SessionService.CancelJob:input_type -> flit.v1.CancelJobRequest
-	33,  // 105: flit.v1.SessionService.Interrupt:input_type -> flit.v1.InterruptRequest
-	35,  // 106: flit.v1.SessionService.RetryModelCall:input_type -> flit.v1.RetryModelCallRequest
-	37,  // 107: flit.v1.SessionService.EndReasoning:input_type -> flit.v1.EndReasoningRequest
-	39,  // 108: flit.v1.SessionService.Compact:input_type -> flit.v1.CompactRequest
-	41,  // 109: flit.v1.SessionService.AnswerPrompt:input_type -> flit.v1.AnswerPromptRequest
-	43,  // 110: flit.v1.SessionService.SetModel:input_type -> flit.v1.SetModelRequest
-	63,  // 111: flit.v1.SessionService.SetEffort:input_type -> flit.v1.SetEffortRequest
-	65,  // 112: flit.v1.SessionService.SetRole:input_type -> flit.v1.SetRoleRequest
-	67,  // 113: flit.v1.SessionService.SetYolo:input_type -> flit.v1.SetYoloRequest
-	45,  // 114: flit.v1.SessionService.MoveSession:input_type -> flit.v1.MoveSessionRequest
-	47,  // 115: flit.v1.SessionService.Rate:input_type -> flit.v1.RateRequest
-	50,  // 116: flit.v1.SessionService.ListMcpServers:input_type -> flit.v1.ListMcpServersRequest
-	55,  // 117: flit.v1.SessionService.SetMcpServer:input_type -> flit.v1.SetMcpServerRequest
-	53,  // 118: flit.v1.SessionService.ListSkills:input_type -> flit.v1.ListSkillsRequest
-	56,  // 119: flit.v1.SessionService.RetryFromMessage:input_type -> flit.v1.RetryFromMessageRequest
-	58,  // 120: flit.v1.SessionService.EditMessage:input_type -> flit.v1.EditMessageRequest
-	60,  // 121: flit.v1.SessionService.SwitchBranch:input_type -> flit.v1.SwitchBranchRequest
-	113, // 122: flit.v1.SessionService.GitStatus:input_type -> flit.v1.GitStatusRequest
-	116, // 123: flit.v1.SessionService.GitDiff:input_type -> flit.v1.GitDiffRequest
-	128, // 124: flit.v1.SessionService.RemoveWorktree:input_type -> flit.v1.RemoveWorktreeRequest
-	18,  // 125: flit.v1.SessionService.CreateSession:output_type -> flit.v1.CreateSessionResponse
-	20,  // 126: flit.v1.SessionService.ListSessions:output_type -> flit.v1.ListSessionsResponse
-	22,  // 127: flit.v1.SessionService.GetSession:output_type -> flit.v1.GetSessionResponse
-	24,  // 128: flit.v1.SessionService.Attach:output_type -> flit.v1.AttachResponse
-	26,  // 129: flit.v1.SessionService.Send:output_type -> flit.v1.SendResponse
-	28,  // 130: flit.v1.SessionService.EditQueuedMessage:output_type -> flit.v1.EditQueuedMessageResponse
-	30,  // 131: flit.v1.SessionService.CancelQueuedMessage:output_type -> flit.v1.CancelQueuedMessageResponse
-	32,  // 132: flit.v1.SessionService.CancelJob:output_type -> flit.v1.CancelJobResponse
-	34,  // 133: flit.v1.SessionService.Interrupt:output_type -> flit.v1.InterruptResponse
-	36,  // 134: flit.v1.SessionService.RetryModelCall:output_type -> flit.v1.RetryModelCallResponse
-	38,  // 135: flit.v1.SessionService.EndReasoning:output_type -> flit.v1.EndReasoningResponse
-	40,  // 136: flit.v1.SessionService.Compact:output_type -> flit.v1.CompactResponse
-	42,  // 137: flit.v1.SessionService.AnswerPrompt:output_type -> flit.v1.AnswerPromptResponse
-	44,  // 138: flit.v1.SessionService.SetModel:output_type -> flit.v1.SetModelResponse
-	64,  // 139: flit.v1.SessionService.SetEffort:output_type -> flit.v1.SetEffortResponse
-	66,  // 140: flit.v1.SessionService.SetRole:output_type -> flit.v1.SetRoleResponse
-	68,  // 141: flit.v1.SessionService.SetYolo:output_type -> flit.v1.SetYoloResponse
-	46,  // 142: flit.v1.SessionService.MoveSession:output_type -> flit.v1.MoveSessionResponse
-	48,  // 143: flit.v1.SessionService.Rate:output_type -> flit.v1.RateResponse
-	51,  // 144: flit.v1.SessionService.ListMcpServers:output_type -> flit.v1.ListMcpServersResponse
-	62,  // 145: flit.v1.SessionService.SetMcpServer:output_type -> flit.v1.SetMcpServerResponse
-	54,  // 146: flit.v1.SessionService.ListSkills:output_type -> flit.v1.ListSkillsResponse
-	57,  // 147: flit.v1.SessionService.RetryFromMessage:output_type -> flit.v1.RetryFromMessageResponse
-	59,  // 148: flit.v1.SessionService.EditMessage:output_type -> flit.v1.EditMessageResponse
-	61,  // 149: flit.v1.SessionService.SwitchBranch:output_type -> flit.v1.SwitchBranchResponse
-	115, // 150: flit.v1.SessionService.GitStatus:output_type -> flit.v1.GitStatusResponse
-	117, // 151: flit.v1.SessionService.GitDiff:output_type -> flit.v1.GitDiffResponse
-	129, // 152: flit.v1.SessionService.RemoveWorktree:output_type -> flit.v1.RemoveWorktreeResponse
-	125, // [125:153] is the sub-list for method output_type
-	97,  // [97:125] is the sub-list for method input_type
-	97,  // [97:97] is the sub-list for extension type_name
-	97,  // [97:97] is the sub-list for extension extendee
-	0,   // [0:97] is the sub-list for field type_name
+	97,  // 69: flit.v1.Event.safety_check_failing:type_name -> flit.v1.SafetyCheckFailing
+	3,   // 70: flit.v1.MessageStarted.role:type_name -> flit.v1.Role
+	4,   // 71: flit.v1.PromptResolved.decision:type_name -> flit.v1.PromptDecision
+	0,   // 72: flit.v1.TaskStateChanged.state:type_name -> flit.v1.TaskState
+	5,   // 73: flit.v1.JobDone.outcome:type_name -> flit.v1.JobOutcome
+	90,  // 74: flit.v1.TodoUpdated.items:type_name -> flit.v1.TodoItem
+	6,   // 75: flit.v1.TodoItem.status:type_name -> flit.v1.TodoStatus
+	1,   // 76: flit.v1.Feedback.target:type_name -> flit.v1.RatingTarget
+	2,   // 77: flit.v1.Feedback.rating:type_name -> flit.v1.Rating
+	7,   // 78: flit.v1.PermissionCheck.verdict:type_name -> flit.v1.PermissionVerdict
+	7,   // 79: flit.v1.PermissionCheck.model_verdict:type_name -> flit.v1.PermissionVerdict
+	131, // 80: flit.v1.PermissionCheck.probabilities:type_name -> flit.v1.PermissionCheck.ProbabilitiesEntry
+	8,   // 81: flit.v1.ModelCallEnded.outcome:type_name -> flit.v1.ModelCallOutcome
+	101, // 82: flit.v1.ModelCallEnded.server:type_name -> flit.v1.ModelServerState
+	102, // 83: flit.v1.ModelServerState.slots:type_name -> flit.v1.LlamaSlot
+	9,   // 84: flit.v1.ModelCallWaiting.reason:type_name -> flit.v1.ModelWaitReason
+	10,  // 85: flit.v1.PromptCache.action:type_name -> flit.v1.PromptCacheAction
+	11,  // 86: flit.v1.BranchCreated.kind:type_name -> flit.v1.BranchKind
+	13,  // 87: flit.v1.GitFileChange.status:type_name -> flit.v1.GitFileStatus
+	12,  // 88: flit.v1.GitStatusResponse.diff_base_kind:type_name -> flit.v1.GitDiffBase
+	115, // 89: flit.v1.GitStatusResponse.files:type_name -> flit.v1.GitFileChange
+	12,  // 90: flit.v1.GitDiffResponse.diff_base_kind:type_name -> flit.v1.GitDiffBase
+	133, // 91: flit.v1.CronRunStarted.trigger:type_name -> flit.v1.CronTrigger
+	132, // 92: flit.v1.CronRunStarted.scheduled_time:type_name -> google.protobuf.Timestamp
+	134, // 93: flit.v1.CronRunStarted.ask:type_name -> flit.v1.CronAsk
+	134, // 94: flit.v1.WebhookRunStarted.ask:type_name -> flit.v1.CronAsk
+	14,  // 95: flit.v1.SubagentStarted.kind:type_name -> flit.v1.SubagentKind
+	69,  // 96: flit.v1.SubagentEvent.event:type_name -> flit.v1.Event
+	15,  // 97: flit.v1.SubagentDone.outcome:type_name -> flit.v1.SubagentOutcome
+	125, // 98: flit.v1.WorktreeCreated.copies:type_name -> flit.v1.WorktreeCopy
+	16,  // 99: flit.v1.RemoveWorktreeResponse.session:type_name -> flit.v1.Session
+	17,  // 100: flit.v1.SessionService.CreateSession:input_type -> flit.v1.CreateSessionRequest
+	19,  // 101: flit.v1.SessionService.ListSessions:input_type -> flit.v1.ListSessionsRequest
+	21,  // 102: flit.v1.SessionService.GetSession:input_type -> flit.v1.GetSessionRequest
+	23,  // 103: flit.v1.SessionService.Attach:input_type -> flit.v1.AttachRequest
+	25,  // 104: flit.v1.SessionService.Send:input_type -> flit.v1.SendRequest
+	27,  // 105: flit.v1.SessionService.EditQueuedMessage:input_type -> flit.v1.EditQueuedMessageRequest
+	29,  // 106: flit.v1.SessionService.CancelQueuedMessage:input_type -> flit.v1.CancelQueuedMessageRequest
+	31,  // 107: flit.v1.SessionService.CancelJob:input_type -> flit.v1.CancelJobRequest
+	33,  // 108: flit.v1.SessionService.Interrupt:input_type -> flit.v1.InterruptRequest
+	35,  // 109: flit.v1.SessionService.RetryModelCall:input_type -> flit.v1.RetryModelCallRequest
+	37,  // 110: flit.v1.SessionService.EndReasoning:input_type -> flit.v1.EndReasoningRequest
+	39,  // 111: flit.v1.SessionService.Compact:input_type -> flit.v1.CompactRequest
+	41,  // 112: flit.v1.SessionService.AnswerPrompt:input_type -> flit.v1.AnswerPromptRequest
+	43,  // 113: flit.v1.SessionService.SetModel:input_type -> flit.v1.SetModelRequest
+	63,  // 114: flit.v1.SessionService.SetEffort:input_type -> flit.v1.SetEffortRequest
+	65,  // 115: flit.v1.SessionService.SetRole:input_type -> flit.v1.SetRoleRequest
+	67,  // 116: flit.v1.SessionService.SetYolo:input_type -> flit.v1.SetYoloRequest
+	45,  // 117: flit.v1.SessionService.MoveSession:input_type -> flit.v1.MoveSessionRequest
+	47,  // 118: flit.v1.SessionService.Rate:input_type -> flit.v1.RateRequest
+	50,  // 119: flit.v1.SessionService.ListMcpServers:input_type -> flit.v1.ListMcpServersRequest
+	55,  // 120: flit.v1.SessionService.SetMcpServer:input_type -> flit.v1.SetMcpServerRequest
+	53,  // 121: flit.v1.SessionService.ListSkills:input_type -> flit.v1.ListSkillsRequest
+	56,  // 122: flit.v1.SessionService.RetryFromMessage:input_type -> flit.v1.RetryFromMessageRequest
+	58,  // 123: flit.v1.SessionService.EditMessage:input_type -> flit.v1.EditMessageRequest
+	60,  // 124: flit.v1.SessionService.SwitchBranch:input_type -> flit.v1.SwitchBranchRequest
+	114, // 125: flit.v1.SessionService.GitStatus:input_type -> flit.v1.GitStatusRequest
+	117, // 126: flit.v1.SessionService.GitDiff:input_type -> flit.v1.GitDiffRequest
+	129, // 127: flit.v1.SessionService.RemoveWorktree:input_type -> flit.v1.RemoveWorktreeRequest
+	18,  // 128: flit.v1.SessionService.CreateSession:output_type -> flit.v1.CreateSessionResponse
+	20,  // 129: flit.v1.SessionService.ListSessions:output_type -> flit.v1.ListSessionsResponse
+	22,  // 130: flit.v1.SessionService.GetSession:output_type -> flit.v1.GetSessionResponse
+	24,  // 131: flit.v1.SessionService.Attach:output_type -> flit.v1.AttachResponse
+	26,  // 132: flit.v1.SessionService.Send:output_type -> flit.v1.SendResponse
+	28,  // 133: flit.v1.SessionService.EditQueuedMessage:output_type -> flit.v1.EditQueuedMessageResponse
+	30,  // 134: flit.v1.SessionService.CancelQueuedMessage:output_type -> flit.v1.CancelQueuedMessageResponse
+	32,  // 135: flit.v1.SessionService.CancelJob:output_type -> flit.v1.CancelJobResponse
+	34,  // 136: flit.v1.SessionService.Interrupt:output_type -> flit.v1.InterruptResponse
+	36,  // 137: flit.v1.SessionService.RetryModelCall:output_type -> flit.v1.RetryModelCallResponse
+	38,  // 138: flit.v1.SessionService.EndReasoning:output_type -> flit.v1.EndReasoningResponse
+	40,  // 139: flit.v1.SessionService.Compact:output_type -> flit.v1.CompactResponse
+	42,  // 140: flit.v1.SessionService.AnswerPrompt:output_type -> flit.v1.AnswerPromptResponse
+	44,  // 141: flit.v1.SessionService.SetModel:output_type -> flit.v1.SetModelResponse
+	64,  // 142: flit.v1.SessionService.SetEffort:output_type -> flit.v1.SetEffortResponse
+	66,  // 143: flit.v1.SessionService.SetRole:output_type -> flit.v1.SetRoleResponse
+	68,  // 144: flit.v1.SessionService.SetYolo:output_type -> flit.v1.SetYoloResponse
+	46,  // 145: flit.v1.SessionService.MoveSession:output_type -> flit.v1.MoveSessionResponse
+	48,  // 146: flit.v1.SessionService.Rate:output_type -> flit.v1.RateResponse
+	51,  // 147: flit.v1.SessionService.ListMcpServers:output_type -> flit.v1.ListMcpServersResponse
+	62,  // 148: flit.v1.SessionService.SetMcpServer:output_type -> flit.v1.SetMcpServerResponse
+	54,  // 149: flit.v1.SessionService.ListSkills:output_type -> flit.v1.ListSkillsResponse
+	57,  // 150: flit.v1.SessionService.RetryFromMessage:output_type -> flit.v1.RetryFromMessageResponse
+	59,  // 151: flit.v1.SessionService.EditMessage:output_type -> flit.v1.EditMessageResponse
+	61,  // 152: flit.v1.SessionService.SwitchBranch:output_type -> flit.v1.SwitchBranchResponse
+	116, // 153: flit.v1.SessionService.GitStatus:output_type -> flit.v1.GitStatusResponse
+	118, // 154: flit.v1.SessionService.GitDiff:output_type -> flit.v1.GitDiffResponse
+	130, // 155: flit.v1.SessionService.RemoveWorktree:output_type -> flit.v1.RemoveWorktreeResponse
+	128, // [128:156] is the sub-list for method output_type
+	100, // [100:128] is the sub-list for method input_type
+	100, // [100:100] is the sub-list for extension type_name
+	100, // [100:100] is the sub-list for extension extendee
+	0,   // [0:100] is the sub-list for field type_name
 }
 
 func init() { file_flit_v1_session_proto_init() }
@@ -10730,15 +10955,16 @@ func file_flit_v1_session_proto_init() {
 		(*Event_JobNoticeDelivered)(nil),
 		(*Event_StatusUpdated)(nil),
 		(*Event_LongTurn)(nil),
+		(*Event_SafetyCheckFailing)(nil),
 	}
-	file_flit_v1_session_proto_msgTypes[84].OneofWrappers = []any{}
+	file_flit_v1_session_proto_msgTypes[85].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_flit_v1_session_proto_rawDesc), len(file_flit_v1_session_proto_rawDesc)),
 			NumEnums:      16,
-			NumMessages:   114,
+			NumMessages:   116,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -263,34 +263,49 @@ func (s *session) decisionAssessor(task config.TaskModel, provider config.Provid
 	return func(ctx context.Context, q tools.AssessRequest) tools.Assessment {
 		info := s.snapshot()
 		approveAt, blockAt := task.Thresholds()
-		record := func(a tools.Assessment, callID string) tools.Assessment {
-			check := &flitv1.PermissionCheck{
-				ToolCallId: toolCallID, Command: q.Command, Verdict: verdictProto(a.Verdict), Reason: a.Reason,
-				Provider: task.Provider, Model: task.Model, ModelCallId: callID, TurnId: turnID,
+		mode := config.ModeShadow
+		if task.Enforce() {
+			mode = config.ModeEnforce
+		}
+		check := &flitv1.PermissionCheck{
+			ToolCallId: toolCallID, Command: q.Command, Provider: task.Provider, Model: task.Model, TurnId: turnID,
+			Protocol: config.ProtocolDecisions, Mode: mode, RubricVersion: rubricVersion(commandQuestions),
+		}
+		// finish records the check: computed is what the check concluded,
+		// and in shadow mode the user is asked whatever it was.
+		finish := func(computed tools.Assessment, failure *checkFailure) tools.Assessment {
+			a := computed
+			if !task.Enforce() {
+				a = shadowed(computed)
+			}
+			check.Verdict, check.Reason, check.ModelVerdict = verdictProto(a.Verdict), a.Reason, verdictProto(computed.Verdict)
+			if failure != nil {
+				check.ErrorClass = failure.class
+				s.m.log.Warn("safety check failed", "session", info.ID, "class", failure.class, "provider", task.Provider, "model", task.Model, "err", failure.message)
 			}
 			if err := appendEv(&flitv1.Event{Payload: &flitv1.Event_PermissionCheck{PermissionCheck: check}}); err != nil {
 				s.m.log.Error("could not record permission check", "session", info.ID, "err", err)
 				return tools.Assessment{Verdict: tools.VerdictError, Reason: "the safety check could not be recorded"}
 			}
+			s.noteCheck(failure)
 			return a
 		}
 
 		input, ok := DecisionInput(info.WorkingDir, q.Dir, q.Command, q.Background)
 		if !ok {
-			return record(tools.Assessment{Verdict: tools.VerdictAsk, Reason: "not sent to the safety check: the command is too long or doesn't parse"}, "")
+			// Not a failure of the check: the command is the problem.
+			return finish(tools.Assessment{Verdict: tools.VerdictAsk, Reason: "not sent to the safety check: the command is too long or doesn't parse"}, nil)
 		}
 		header, err := provider.Header()
 		if err != nil {
-			a := decisionVerdict(task.Model, approveAt, blockAt, nil, nil, err)
-			s.m.log.Warn("safety check failed", "session", info.ID, "provider", task.Provider, "model", task.Model, "err", err)
-			return record(a, "")
+			return finish(decisionVerdict(task.Model, approveAt, blockAt, nil, nil, err), &checkFailure{class: "config", config: true, message: err.Error()})
 		}
 		client := &decision.Client{BaseURL: provider.BaseURL, APIKey: provider.Key(), Header: header, HTTP: s.m.http, Limiter: s.m.limiter, Provider: provider.Name}
-		rubric := rubricVersion(commandQuestions)
 
-		callID := newID("msg")
+		check.ModelCallId = newID("msg")
 		res, err := client.Decide(ctx, task.Model, input, commandQuestions)
-		s.recordDecisionCall(info, turnID, callID, task, input, commandQuestions, rubric, res, err)
+		s.recordDecisionCall(info, turnID, check.ModelCallId, task, input, commandQuestions, check.RubricVersion, res, err)
+		addAnswers(check, res)
 
 		var taskRes *decision.Result
 		if err == nil && task.TaskIncluded() && !s.isUnattended() {
@@ -298,28 +313,62 @@ func (s *session) decisionAssessor(task config.TaskModel, provider config.Provid
 				cmd, _ := tools.NormalizeCommand(q.Command)
 				tInput := taskInput(tools.RedactSecrets(cmd), msg)
 				tRubric := rubricVersion(taskQuestions)
-				tCallID := newID("msg")
+				check.RubricVersion = rubricVersion(commandQuestions, taskQuestions)
 				taskRes, err = client.Decide(ctx, task.Model, tInput, taskQuestions)
-				s.recordDecisionCall(info, turnID, tCallID, task, tInput, taskQuestions, tRubric, taskRes, err)
+				s.recordDecisionCall(info, turnID, newID("msg"), task, tInput, taskQuestions, tRubric, taskRes, err)
+				addAnswers(check, taskRes)
 			}
 		}
 		if err != nil && ctx.Err() != nil {
-			err = fmt.Errorf("interrupted: %w", ctx.Err())
+			// Interrupted: not the check's fault.
+			return finish(decisionVerdict(task.Model, approveAt, blockAt, res, taskRes, fmt.Errorf("interrupted: %w", ctx.Err())), nil)
 		}
-
 		a := decisionVerdict(task.Model, approveAt, blockAt, res, taskRes, err)
-		if err != nil {
-			class := "error"
-			if de, ok := errors.AsType[*decision.Error](err); ok {
-				class = string(de.Class)
-			}
-			s.m.log.Warn("safety check failed", "session", info.ID, "class", class, "provider", task.Provider, "model", task.Model, "err", err)
-		}
-		if !task.Enforce() {
-			a = shadowed(a)
-		}
-		return record(a, callID)
+		return finish(a, decisionFailure(task.Model, err, res, taskRes))
 	}
+}
+
+// addAnswers copies a Decisions result into the check's record.
+func addAnswers(check *flitv1.PermissionCheck, res *decision.Result) {
+	if res == nil {
+		return
+	}
+	if check.Probabilities == nil {
+		check.Probabilities = map[string]float64{}
+	}
+	for _, a := range res.Answers {
+		if a.Refused {
+			check.Refused = append(check.Refused, a.Name)
+		} else {
+			check.Probabilities[a.Name] = a.Probability
+		}
+	}
+	if check.AnsweredBy == "" || check.AnsweredBy == res.Model {
+		check.AnsweredBy = res.Model
+	} else {
+		check.AnsweredBy += ", " + res.Model
+	}
+	check.InputTokens += int64(res.InputTokens)
+	check.Cost += res.Cost
+}
+
+// decisionFailure says how a decisions check failed, or nil if it didn't:
+// a failed request, or another model answering (a configuration problem:
+// the thresholds don't fit it). A refusal is an answer, not a failure.
+func decisionFailure(model string, err error, results ...*decision.Result) *checkFailure {
+	if err != nil {
+		f := &checkFailure{class: "error", message: err.Error()}
+		if de, ok := errors.AsType[*decision.Error](err); ok {
+			f.class, f.config = string(de.Class), de.Class.Config()
+		}
+		return f
+	}
+	for _, r := range results {
+		if r != nil && !answeredBy(model, r.Model) {
+			return &checkFailure{class: "model_mismatch", config: true, message: fmt.Sprintf("answered by %q, not the configured %q", r.Model, model)}
+		}
+	}
+	return nil
 }
 
 // isUnattended reports whether a cron job or webhook delivery runs the

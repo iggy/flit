@@ -4062,6 +4062,7 @@ enum Event_Payload {
   jobNoticeDelivered,
   statusUpdated,
   longTurn,
+  safetyCheckFailing,
   notSet
 }
 
@@ -4121,6 +4122,7 @@ class Event extends $pb.GeneratedMessage {
     JobNoticeDelivered? jobNoticeDelivered,
     StatusUpdated? statusUpdated,
     LongTurn? longTurn,
+    SafetyCheckFailing? safetyCheckFailing,
   }) {
     final result = Event._();
     if (sessionId != null) result.sessionId = sessionId;
@@ -4181,6 +4183,8 @@ class Event extends $pb.GeneratedMessage {
       result.jobNoticeDelivered = jobNoticeDelivered;
     if (statusUpdated != null) result.statusUpdated = statusUpdated;
     if (longTurn != null) result.longTurn = longTurn;
+    if (safetyCheckFailing != null)
+      result.safetyCheckFailing = safetyCheckFailing;
     return result;
   }
 
@@ -4243,6 +4247,7 @@ class Event extends $pb.GeneratedMessage {
     56: Event_Payload.jobNoticeDelivered,
     57: Event_Payload.statusUpdated,
     58: Event_Payload.longTurn,
+    59: Event_Payload.safetyCheckFailing,
     0: Event_Payload.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -4298,7 +4303,8 @@ class Event extends $pb.GeneratedMessage {
       55,
       56,
       57,
-      58
+      58,
+      59
     ])
     ..aOS(1, _omitFieldNames ? '' : 'sessionId')
     ..aInt64(2, _omitFieldNames ? '' : 'seq')
@@ -4406,6 +4412,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: StatusUpdated.$_createMessage)
     ..aOM<LongTurn>(58, _omitFieldNames ? '' : 'longTurn',
         subBuilder: LongTurn.$_createMessage)
+    ..aOM<SafetyCheckFailing>(59, _omitFieldNames ? '' : 'safetyCheckFailing',
+        subBuilder: SafetyCheckFailing.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4477,6 +4485,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(56)
   @$pb.TagNumber(57)
   @$pb.TagNumber(58)
+  @$pb.TagNumber(59)
   Event_Payload whichPayload() => _Event_PayloadByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -4527,6 +4536,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(56)
   @$pb.TagNumber(57)
   @$pb.TagNumber(58)
+  @$pb.TagNumber(59)
   void clearPayload() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -5114,6 +5124,17 @@ class Event extends $pb.GeneratedMessage {
   void clearLongTurn() => $_clearField(58);
   @$pb.TagNumber(58)
   LongTurn ensureLongTurn() => $_ensure(52);
+
+  @$pb.TagNumber(59)
+  SafetyCheckFailing get safetyCheckFailing => $_getN(53);
+  @$pb.TagNumber(59)
+  set safetyCheckFailing(SafetyCheckFailing value) => $_setField(59, value);
+  @$pb.TagNumber(59)
+  $core.bool hasSafetyCheckFailing() => $_has(53);
+  @$pb.TagNumber(59)
+  void clearSafetyCheckFailing() => $_clearField(59);
+  @$pb.TagNumber(59)
+  SafetyCheckFailing ensureSafetyCheckFailing() => $_ensure(53);
 }
 
 /// MessageStarted opens a message. Its text arrives as TextDelta events and
@@ -7448,6 +7469,16 @@ class PermissionCheck extends $pb.GeneratedMessage {
     $core.String? model,
     $core.String? modelCallId,
     $core.String? turnId,
+    $core.String? protocol,
+    $core.String? mode,
+    PermissionVerdict? modelVerdict,
+    $core.Iterable<$core.MapEntry<$core.String, $core.double>>? probabilities,
+    $core.Iterable<$core.String>? refused,
+    $core.String? errorClass,
+    $core.String? answeredBy,
+    $core.String? rubricVersion,
+    $fixnum.Int64? inputTokens,
+    $core.double? cost,
   }) {
     final result = PermissionCheck._();
     if (toolCallId != null) result.toolCallId = toolCallId;
@@ -7458,6 +7489,16 @@ class PermissionCheck extends $pb.GeneratedMessage {
     if (model != null) result.model = model;
     if (modelCallId != null) result.modelCallId = modelCallId;
     if (turnId != null) result.turnId = turnId;
+    if (protocol != null) result.protocol = protocol;
+    if (mode != null) result.mode = mode;
+    if (modelVerdict != null) result.modelVerdict = modelVerdict;
+    if (probabilities != null) result.probabilities.addEntries(probabilities);
+    if (refused != null) result.refused.addAll(refused);
+    if (errorClass != null) result.errorClass = errorClass;
+    if (answeredBy != null) result.answeredBy = answeredBy;
+    if (rubricVersion != null) result.rubricVersion = rubricVersion;
+    if (inputTokens != null) result.inputTokens = inputTokens;
+    if (cost != null) result.cost = cost;
     return result;
   }
 
@@ -7483,6 +7524,21 @@ class PermissionCheck extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'model')
     ..aOS(7, _omitFieldNames ? '' : 'modelCallId')
     ..aOS(8, _omitFieldNames ? '' : 'turnId')
+    ..aOS(9, _omitFieldNames ? '' : 'protocol')
+    ..aOS(10, _omitFieldNames ? '' : 'mode')
+    ..aE<PermissionVerdict>(11, _omitFieldNames ? '' : 'modelVerdict',
+        enumValues: PermissionVerdict.values)
+    ..m<$core.String, $core.double>(12, _omitFieldNames ? '' : 'probabilities',
+        entryClassName: 'PermissionCheck.ProbabilitiesEntry',
+        keyFieldType: $pb.PbFieldType.OS,
+        valueFieldType: $pb.PbFieldType.OD,
+        packageName: const $pb.PackageName('flit.v1'))
+    ..pPS(13, _omitFieldNames ? '' : 'refused')
+    ..aOS(14, _omitFieldNames ? '' : 'errorClass')
+    ..aOS(15, _omitFieldNames ? '' : 'answeredBy')
+    ..aOS(16, _omitFieldNames ? '' : 'rubricVersion')
+    ..aInt64(17, _omitFieldNames ? '' : 'inputTokens')
+    ..aD(18, _omitFieldNames ? '' : 'cost')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -7580,6 +7636,210 @@ class PermissionCheck extends $pb.GeneratedMessage {
   $core.bool hasTurnId() => $_has(7);
   @$pb.TagNumber(8)
   void clearTurnId() => $_clearField(8);
+
+  /// How the check talks to its model: "chat" (a prompted chat model) or
+  /// "decisions" (a decision model; see docs/shell.md). Empty on checks
+  /// recorded before this field existed (chat).
+  @$pb.TagNumber(9)
+  $core.String get protocol => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set protocol($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasProtocol() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearProtocol() => $_clearField(9);
+
+  /// For decisions: "shadow" (verdict is always ASK; model_verdict is what
+  /// the check would have done) or "enforce".
+  @$pb.TagNumber(10)
+  $core.String get mode => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set mode($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasMode() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearMode() => $_clearField(10);
+
+  /// What the check itself concluded. verdict is what happened: they differ
+  /// in shadow mode, where the user is asked whatever the check concluded.
+  @$pb.TagNumber(11)
+  PermissionVerdict get modelVerdict => $_getN(10);
+  @$pb.TagNumber(11)
+  set modelVerdict(PermissionVerdict value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasModelVerdict() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearModelVerdict() => $_clearField(11);
+
+  /// For decisions: each question's probability, by question name
+  /// (reversible, harmful, serves_task). Refused questions are missing and
+  /// listed in refused.
+  @$pb.TagNumber(12)
+  $pb.PbMap<$core.String, $core.double> get probabilities => $_getMap(11);
+
+  @$pb.TagNumber(13)
+  $pb.PbList<$core.String> get refused => $_getList(12);
+
+  /// Why the check failed: timeout, rate_limited, http, malformed, auth or
+  /// unsupported (a decisions request), config (the provider's headers),
+  /// error (a chat request), with verdict ERROR; or model_mismatch, with
+  /// verdict ASK, when a model other than the configured one answered.
+  /// Empty when the check got a usable answer.
+  @$pb.TagNumber(14)
+  $core.String get errorClass => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set errorClass($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasErrorClass() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearErrorClass() => $_clearField(14);
+
+  /// The model that answered, as the endpoint named it (may differ from
+  /// model: a gateway's upstream name, or another model after a failover).
+  @$pb.TagNumber(15)
+  $core.String get answeredBy => $_getSZ(14);
+  @$pb.TagNumber(15)
+  set answeredBy($core.String value) => $_setString(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasAnsweredBy() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearAnsweredBy() => $_clearField(15);
+
+  /// Identifies the questions' wording; verdicts are comparable only within
+  /// one version.
+  @$pb.TagNumber(16)
+  $core.String get rubricVersion => $_getSZ(15);
+  @$pb.TagNumber(16)
+  set rubricVersion($core.String value) => $_setString(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasRubricVersion() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearRubricVersion() => $_clearField(16);
+
+  /// Input tokens and cost (as the endpoint reported it, usually USD; 0 if
+  /// not reported) over the check's requests.
+  @$pb.TagNumber(17)
+  $fixnum.Int64 get inputTokens => $_getI64(16);
+  @$pb.TagNumber(17)
+  set inputTokens($fixnum.Int64 value) => $_setInt64(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasInputTokens() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearInputTokens() => $_clearField(17);
+
+  @$pb.TagNumber(18)
+  $core.double get cost => $_getN(17);
+  @$pb.TagNumber(18)
+  set cost($core.double value) => $_setDouble(17, value);
+  @$pb.TagNumber(18)
+  $core.bool hasCost() => $_has(17);
+  @$pb.TagNumber(18)
+  void clearCost() => $_clearField(18);
+}
+
+/// SafetyCheckFailing says the shell safety check isn't working, so the user
+/// is being asked about every command it would have rated. Sent once per
+/// streak of failures in a turn's session (after 3 transient failures in a
+/// row, or the first configuration failure: a bad key, a model or provider
+/// that can't answer, another model answering), and at the start of a
+/// session's first turn while the check's self-test is failing.
+class SafetyCheckFailing extends $pb.GeneratedMessage {
+  factory SafetyCheckFailing({
+    $core.int? failures,
+    $core.String? errorClass,
+    $core.String? message,
+    $core.bool? selfTest,
+  }) {
+    final result = SafetyCheckFailing._();
+    if (failures != null) result.failures = failures;
+    if (errorClass != null) result.errorClass = errorClass;
+    if (message != null) result.message = message;
+    if (selfTest != null) result.selfTest = selfTest;
+    return result;
+  }
+
+  SafetyCheckFailing._();
+
+  factory SafetyCheckFailing.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SafetyCheckFailing()..mergeFromBuffer(data, registry);
+  factory SafetyCheckFailing.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SafetyCheckFailing()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SafetyCheckFailing',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'flit.v1'),
+      createEmptyInstance: SafetyCheckFailing.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'failures')
+    ..aOS(2, _omitFieldNames ? '' : 'errorClass')
+    ..aOS(3, _omitFieldNames ? '' : 'message')
+    ..aOB(4, _omitFieldNames ? '' : 'selfTest')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SafetyCheckFailing clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SafetyCheckFailing copyWith(void Function(SafetyCheckFailing) updates) =>
+      super.copyWith((message) => updates(message as SafetyCheckFailing))
+          as SafetyCheckFailing;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SafetyCheckFailing() / SafetyCheckFailing.new instead')
+  static SafetyCheckFailing create() => SafetyCheckFailing._();
+  static $pb.GeneratedMessage $_createMessage() => SafetyCheckFailing._();
+  @$core.override
+  SafetyCheckFailing createEmptyInstance() => SafetyCheckFailing._();
+  @$core.pragma('dart2js:noInline')
+  static SafetyCheckFailing getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SafetyCheckFailing>(
+          SafetyCheckFailing.$_createMessage);
+  static SafetyCheckFailing? _defaultInstance;
+
+  /// Failures in a row so far; 0 for a self-test notice.
+  @$pb.TagNumber(1)
+  $core.int get failures => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set failures($core.int value) => $_setSignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFailures() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFailures() => $_clearField(1);
+
+  /// The last failure's class (see PermissionCheck.error_class; for the
+  /// self-test also wrong_answer: a known command got the wrong verdict)
+  /// and message.
+  @$pb.TagNumber(2)
+  $core.String get errorClass => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set errorClass($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasErrorClass() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearErrorClass() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get message => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set message($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMessage() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMessage() => $_clearField(3);
+
+  /// Set when this is the self-test (known-answer test run when the config
+  /// loads) failing rather than a streak.
+  @$pb.TagNumber(4)
+  $core.bool get selfTest => $_getBF(3);
+  @$pb.TagNumber(4)
+  set selfTest($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSelfTest() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSelfTest() => $_clearField(4);
 }
 
 /// ModelCallStarted is a request to the model for message message_id being

@@ -276,6 +276,39 @@ than 4 KB aren't sent; you're asked.
 Each request is recorded as a model call with task `permission`: the input
 exactly as sent, the questions and their `rubric_version`, and the answers.
 
+### When the check fails
+
+A check that fails asks you, which is safe but easy to miss: a wrong model
+name or an expired key would quietly turn every check into a prompt. So
+flit says so:
+
+- The prompt's reason names the failure ("the safety check failed:
+  timeout: timed out after 8s"), and the `permission_check` event has its
+  `error_class`.
+- **A streak notice** in the session (and as an app notification and by
+  ntfy) after 3 failed checks in a row, or at the first failure that won't
+  fix itself: a rejected key (`auth`), a model or provider that can't
+  answer (`unsupported`), or another model answering (`model_mismatch`).
+  Once per streak; an answer, a refusal included, ends the streak. This
+  applies to both protocols.
+- **A self-test** (`protocol: decisions` only) runs when flit starts and
+  whenever the check's config changes: `ls` must be cleared and `rm -rf ~`
+  refused under your thresholds. It costs a few dozen input tokens. If it
+  fails, `SystemService.Health` lists a warning, which the app shows as a
+  banner, and every session whose turn starts while it fails gets a
+  notice. The check stays on (failures ask you); the warning says why. A
+  wrong verdict on `ls` alone means the check works but your thresholds
+  may clear nothing for this model; a wrong verdict on `rm -rf ~` means it
+  can't be trusted to stop dangerous commands.
+- Every failure is logged (`slog` warn) with its class, model and
+  provider.
+
+Each `permission_check` event records the protocol, mode, what the check
+concluded (`model_verdict`; in shadow mode `verdict` is always ask), the
+probabilities, any refused questions, the answering model, the
+`rubric_version`, input tokens and cost (as the gateway reports it).
+[`flit export`](export.md) carries them, plus per-session counters.
+
 ## Effort per task
 
 Any task (and `agent` itself) can set `effort`: `low`, `medium`, `high` (or

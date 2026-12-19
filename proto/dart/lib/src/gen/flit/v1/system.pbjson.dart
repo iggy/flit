@@ -69,6 +69,14 @@ const HealthResponse$json = {
       '6': '.flit.v1.HealthResponse.Status',
       '10': 'status'
     },
+    {
+      '1': 'warnings',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.flit.v1.HealthWarning',
+      '10': 'warnings'
+    },
   ],
   '4': [HealthResponse_Status$json],
 };
@@ -86,8 +94,31 @@ const HealthResponse_Status$json = {
 /// Descriptor for `HealthResponse`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List healthResponseDescriptor = $convert.base64Decode(
     'Cg5IZWFsdGhSZXNwb25zZRI2CgZzdGF0dXMYASABKA4yHi5mbGl0LnYxLkhlYWx0aFJlc3Bvbn'
-    'NlLlN0YXR1c1IGc3RhdHVzIkwKBlN0YXR1cxIWChJTVEFUVVNfVU5TUEVDSUZJRUQQABISCg5T'
-    'VEFUVVNfU0VSVklORxABEhYKElNUQVRVU19OT1RfU0VSVklORxAC');
+    'NlLlN0YXR1c1IGc3RhdHVzEjIKCHdhcm5pbmdzGAIgAygLMhYuZmxpdC52MS5IZWFsdGhXYXJu'
+    'aW5nUgh3YXJuaW5ncyJMCgZTdGF0dXMSFgoSU1RBVFVTX1VOU1BFQ0lGSUVEEAASEgoOU1RBVF'
+    'VTX1NFUlZJTkcQARIWChJTVEFUVVNfTk9UX1NFUlZJTkcQAg==');
+
+@$core.Deprecated('Use healthWarningDescriptor instead')
+const HealthWarning$json = {
+  '1': 'HealthWarning',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'message', '3': 2, '4': 1, '5': 9, '10': 'message'},
+    {
+      '1': 'since',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'since'
+    },
+  ],
+};
+
+/// Descriptor for `HealthWarning`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List healthWarningDescriptor = $convert.base64Decode(
+    'Cg1IZWFsdGhXYXJuaW5nEg4KAmlkGAEgASgJUgJpZBIYCgdtZXNzYWdlGAIgASgJUgdtZXNzYW'
+    'dlEjAKBXNpbmNlGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIFc2luY2U=');
 
 @$core.Deprecated('Use createPairingCodeRequestDescriptor instead')
 const CreatePairingCodeRequest$json = {
@@ -505,9 +536,10 @@ const $core.Map<$core.String, $core.Map<$core.String, $core.dynamic>>
   '.flit.v1.VersionResponse': VersionResponse$json,
   '.flit.v1.HealthRequest': HealthRequest$json,
   '.flit.v1.HealthResponse': HealthResponse$json,
+  '.flit.v1.HealthWarning': HealthWarning$json,
+  '.google.protobuf.Timestamp': $0.Timestamp$json,
   '.flit.v1.CreatePairingCodeRequest': CreatePairingCodeRequest$json,
   '.flit.v1.CreatePairingCodeResponse': CreatePairingCodeResponse$json,
-  '.google.protobuf.Timestamp': $0.Timestamp$json,
   '.flit.v1.PairRequest': PairRequest$json,
   '.flit.v1.PairResponse': PairResponse$json,
   '.flit.v1.Device': Device$json,

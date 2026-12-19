@@ -56,6 +56,8 @@ type Decision struct {
 	// away).
 	Delay       time.Duration
 	InputTokens int
+	// Cost is reported as usage.cost when not 0.
+	Cost float64
 }
 
 // DecisionQuestion is one question of a decision request.
@@ -299,7 +301,7 @@ func (s *Server) handleDecisions(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, mustJSON(map[string]any{
 		"model":   model,
 		"answers": answers,
-		"usage":   map[string]any{"input_tokens": d.InputTokens},
+		"usage":   decisionUsage(d),
 	}))
 }
 
@@ -559,4 +561,13 @@ func (l *Llama) handle(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	return false
+}
+
+// decisionUsage is a scripted decision's usage block.
+func decisionUsage(d Decision) map[string]any {
+	u := map[string]any{"input_tokens": d.InputTokens}
+	if d.Cost != 0 {
+		u["cost"] = d.Cost
+	}
+	return u
 }

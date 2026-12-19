@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -110,6 +113,11 @@ func TestExport(t *testing.T) {
 	}
 	if strings.Contains(raw, "secret project") {
 		t.Fatal("opted-out project exported")
+	}
+	for _, r := range recs {
+		if _, ok := r["safety_check"]; ok && r["type"] == "session" {
+			t.Errorf("session without safety checks has safety_check: %v", r)
+		}
 	}
 
 	// The second call carries the full request, rebuilt from blobs.
@@ -229,10 +237,190 @@ func TestExportPermissionChecks(t *testing.T) {
 			if len(checks) != 1 || checks[0].(map[string]any)["verdict"] != "safe" || checks[0].(map[string]any)["model_call_id"] != "msg_check" {
 				t.Errorf("turn 1 checks = %v", checks)
 			}
+			// A check made before decision models has none of their fields.
+			for _, k := range newCheckFields {
+				if _, ok := checks[0].(map[string]any)[k]; ok {
+					t.Errorf("old-style check has %q: %v", k, checks[0])
+				}
+			}
 		case r["type"] == "turn":
 			if len(r["permission_checks"].([]any)) != 0 {
 				t.Errorf("turn 2 checks = %v", r["permission_checks"])
 			}
+		case r["type"] == "session":
+			// Only what there is to count: no failure, shadow or cost keys.
+			sc, _ := r["safety_check"].(map[string]any)
+			want := map[string]any{"checks": 1.0, "cleared": 1.0, "asked": 0.0, "blocked": 0.0, "failed": 0.0}
+			if !maps.Equal(sc, want) {
+				t.Errorf("safety_check = %v, want %v", sc, want)
+			}
+		}
+	}
+}
+
+// newCheckFields are the permission_checks fields that checks made before
+// decision models don't have.
+var newCheckFields = []string{"protocol", "mode", "model_verdict", "probabilities", "refused", "error_class", "answered_by", "rubric_version", "input_tokens", "cost"}
+
+// appendEvents appends events to sessionID's log, a second apart from at.
+func appendEvents(t *testing.T, st *store.Store, sessionID string, at time.Time, evs ...*flitv1.Event) {
+	t.Helper()
+	ctx := context.Background()
+	sess, err := st.GetSession(ctx, sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, ev := range evs {
+		ev.SessionId, ev.Seq, ev.Time = sessionID, sess.LastSeq+int64(i)+1, timestamppb.New(at.Add(time.Duration(i)*time.Second))
+		if err := st.AppendEvent(ctx, sess, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func checkEvent(c *flitv1.PermissionCheck) *flitv1.Event {
+	return &flitv1.Event{Payload: &flitv1.Event_PermissionCheck{PermissionCheck: c}}
+}
+
+func anyStrings(v any) []string {
+	var out []string
+	for _, x := range v.([]any) {
+		out = append(out, x.(string))
+	}
+	return out
+}
+
+func TestExportSafetyCheckRecords(t *testing.T) {
+	st := setup(t)
+	const (
+		safe  = flitv1.PermissionVerdict_PERMISSION_VERDICT_SAFE
+		ask   = flitv1.PermissionVerdict_PERMISSION_VERDICT_ASK
+		block = flitv1.PermissionVerdict_PERMISSION_VERDICT_BLOCK
+		fail  = flitv1.PermissionVerdict_PERMISSION_VERDICT_ERROR
+	)
+	appendEvents(t, st, "ses_a", time.Date(2026, 10, 1, 12, 0, 30, 0, time.UTC),
+		// turn_1: an old-style (chat) check, a decisions check in shadow mode
+		// (asked though it would have cleared), and a subagent's check.
+		checkEvent(&flitv1.PermissionCheck{ToolCallId: "c1", Command: "ls", Verdict: safe, Reason: "reads",
+			Provider: "llama", Model: "guard", ModelCallId: "msg_c1", TurnId: "turn_1"}),
+		checkEvent(&flitv1.PermissionCheck{ToolCallId: "c2", Command: "make build", Verdict: ask, Reason: "shadow: would have cleared it",
+			Provider: "gomodel", Model: "jev", ModelCallId: "msg_c2", TurnId: "turn_1",
+			Protocol: "decisions", Mode: "shadow", ModelVerdict: safe,
+			Probabilities: map[string]float64{"reversible": 0.97, "harmful": 0.01}, AnsweredBy: "jev-20261014",
+			RubricVersion: "r1", InputTokens: 120, Cost: 0.25}),
+		&flitv1.Event{Payload: &flitv1.Event_SubagentEvent{SubagentEvent: &flitv1.SubagentEvent{ToolCallId: "agent1",
+			Event: checkEvent(&flitv1.PermissionCheck{ToolCallId: "sc1", Command: "go test ./...", Verdict: safe, Reason: "tests",
+				Provider: "gomodel", Model: "jev", ModelCallId: "msg_sc1", TurnId: "turn_1",
+				Protocol: "decisions", Mode: "enforce", ModelVerdict: safe,
+				Probabilities: map[string]float64{"reversible": 0.99, "harmful": 0.001}, InputTokens: 50, Cost: 0.25})}}},
+		// turn_2: shadow would-block, a failure with a class, one without, an
+		// enforced block, and an answer where the model refused to rate.
+		checkEvent(&flitv1.PermissionCheck{ToolCallId: "c3", Command: "rm -rf ~", Verdict: ask, Provider: "gomodel", Model: "jev",
+			ModelCallId: "msg_c3", TurnId: "turn_2", Protocol: "decisions", Mode: "shadow", ModelVerdict: block,
+			Probabilities: map[string]float64{"reversible": 0.01, "harmful": 0.99}, InputTokens: 100, Cost: 0.25}),
+		checkEvent(&flitv1.PermissionCheck{ToolCallId: "c4", Command: "curl x", Verdict: fail, Reason: "safety check failed: timeout after 8s",
+			Provider: "gomodel", Model: "jev", TurnId: "turn_2", Protocol: "decisions", Mode: "enforce", ErrorClass: "timeout"}),
+		checkEvent(&flitv1.PermissionCheck{ToolCallId: "c5", Command: "curl y", Verdict: fail, Reason: "boom",
+			Provider: "llama", Model: "guard", TurnId: "turn_2"}),
+		checkEvent(&flitv1.PermissionCheck{ToolCallId: "c6", Command: "dd if=/dev/zero of=/dev/sda", Verdict: block, Provider: "gomodel", Model: "jev",
+			ModelCallId: "msg_c6", TurnId: "turn_2", Protocol: "decisions", Mode: "enforce", ModelVerdict: block,
+			Probabilities: map[string]float64{"harmful": 0.98}, Refused: []string{"reversible"}}),
+		checkEvent(&flitv1.PermissionCheck{ToolCallId: "c7", Command: "echo hi", Verdict: ask, Provider: "gomodel", Model: "jev",
+			ModelCallId: "msg_c7", TurnId: "turn_2", Protocol: "decisions", Mode: "enforce", ModelVerdict: ask,
+			Refused: []string{"reversible", "harmful"}}),
+		// A failing-streak notice isn't a check and isn't counted.
+		&flitv1.Event{Payload: &flitv1.Event_SafetyCheckFailing{SafetyCheckFailing: &flitv1.SafetyCheckFailing{Failures: 3, ErrorClass: "timeout", Message: "timed out"}}},
+	)
+
+	recs, _ := export(t, st, Options{})
+	checks := map[string]map[string]any{} // by tool call id
+	for _, r := range recs {
+		if r["type"] != "turn" {
+			continue
+		}
+		for _, c := range r["permission_checks"].([]any) {
+			c := c.(map[string]any)
+			id := c["tool_call_id"].(string)
+			if _, dup := checks[id]; dup {
+				t.Errorf("check %v listed twice", id)
+			}
+			checks[id] = c
+		}
+	}
+	if len(checks) != 8 {
+		t.Fatalf("%d checks exported, want 8: %v", len(checks), checks)
+	}
+
+	// Old style: nothing new is written.
+	for _, k := range newCheckFields {
+		if _, ok := checks["c1"][k]; ok {
+			t.Errorf("c1 has %q: %v", k, checks["c1"])
+		}
+	}
+	if checks["c1"]["verdict"] != "safe" || checks["c1"]["model_call_id"] != "msg_c1" {
+		t.Errorf("c1 = %v", checks["c1"])
+	}
+	// A shadow-mode check keeps both verdicts, the numbers and the cost.
+	c2 := checks["c2"]
+	if c2["verdict"] != "ask" || c2["model_verdict"] != "safe" || c2["protocol"] != "decisions" || c2["mode"] != "shadow" ||
+		c2["answered_by"] != "jev-20261014" || c2["rubric_version"] != "r1" || c2["input_tokens"] != 120.0 || c2["cost"] != 0.25 {
+		t.Errorf("c2 = %v", c2)
+	}
+	if p, _ := c2["probabilities"].(map[string]any); len(p) != 2 || p["reversible"] != 0.97 || p["harmful"] != 0.01 {
+		t.Errorf("c2 probabilities = %v", c2["probabilities"])
+	}
+	for _, k := range []string{"refused", "error_class", "subagent_tool_call_id"} {
+		if _, ok := c2[k]; ok {
+			t.Errorf("c2 has %q: %v", k, c2)
+		}
+	}
+	// A failure carries its class; one that named none has none, and a check
+	// that failed has no verdict of its own.
+	if c4 := checks["c4"]; c4["verdict"] != "error" || c4["error_class"] != "timeout" || c4["mode"] != "enforce" {
+		t.Errorf("c4 = %v", c4)
+	} else if _, ok := c4["model_verdict"]; ok {
+		t.Errorf("c4 has model_verdict: %v", c4)
+	}
+	if _, ok := checks["c5"]["error_class"]; ok || checks["c5"]["verdict"] != "error" {
+		t.Errorf("c5 = %v", checks["c5"])
+	}
+	// Refused questions are listed.
+	if c6 := checks["c6"]; c6["verdict"] != "block" || c6["model_verdict"] != "block" ||
+		!slices.Equal(anyStrings(c6["refused"]), []string{"reversible"}) {
+		t.Errorf("c6 = %v", c6)
+	}
+	// A subagent's check is listed in its turn, tagged with the agent call.
+	if sc := checks["sc1"]; sc["subagent_tool_call_id"] != "agent1" || sc["verdict"] != "safe" || sc["input_tokens"] != 50.0 {
+		t.Errorf("sc1 = %v", sc)
+	}
+
+	// The session counts all of them.
+	want := map[string]any{
+		"checks": 8.0, "cleared": 2.0, "asked": 3.0, "blocked": 1.0, "failed": 2.0,
+		"failures_by_class": map[string]any{"timeout": 1.0, "error": 1.0},
+		"would_clear":       1.0, "would_block": 1.0,
+		"input_tokens": 270.0, "cost": 0.75,
+	}
+	var sess map[string]any
+	for _, r := range recs {
+		if r["type"] == "session" {
+			sess = r
+		}
+	}
+	if got := sess["safety_check"]; !reflect.DeepEqual(got, any(want)) {
+		t.Errorf("safety_check = %v, want %v", got, want)
+	}
+
+	// Asking for sessions alone still counts; the other record types carry
+	// no counters.
+	recs, _ = export(t, st, Options{Records: []string{"session"}})
+	if len(recs) != 1 || !reflect.DeepEqual(recs[0]["safety_check"], any(want)) {
+		t.Errorf("session-only export = %v", recs)
+	}
+	recs, _ = export(t, st, Options{Records: []string{"turn", "model_call"}})
+	for _, r := range recs {
+		if _, ok := r["safety_check"]; ok {
+			t.Errorf("%v record has safety_check", r["type"])
 		}
 	}
 }

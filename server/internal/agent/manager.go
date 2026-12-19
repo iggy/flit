@@ -96,6 +96,9 @@ type Manager struct {
 	// slots are llama.cpp models' slot counts, the default concurrency
 	// limit (see learnSlots).
 	slots slotCounts
+	// selfTest is the shell safety check's known-answer test result (see
+	// CheckSafetyConfig).
+	selfTest selfTest
 
 	mu       sync.Mutex
 	sessions map[string]*session

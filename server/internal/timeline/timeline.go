@@ -284,6 +284,17 @@ func (p *printer) event(ev *flitv1.Event) {
 		c := ev.GetCronRun()
 		p.line(at, 0, "cron run of %s (%s), %s", c.Job, c.ScheduleText,
 			strings.ToLower(strings.TrimPrefix(c.Trigger.String(), "CRON_TRIGGER_")))
+	case ev.GetSafetyCheckFailing() != nil:
+		f := ev.GetSafetyCheckFailing()
+		what := fmt.Sprintf("safety check failing: %d in a row", f.Failures)
+		if f.SelfTest {
+			what = "safety check self-test failing"
+		}
+		if f.Message != "" {
+			p.line(at, 0, "%s%s: %s", what, paren(f.ErrorClass), snippet(f.Message, 300))
+		} else {
+			p.line(at, 0, "%s%s", what, paren(f.ErrorClass))
+		}
 	case ev.GetToolOutput() != nil, ev.GetTodoUpdated() != nil, ev.GetStatusUpdated() != nil, ev.GetFeedback() != nil, ev.GetPermissionCheck() != nil:
 		// Not timeline material.
 	}

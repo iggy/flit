@@ -257,6 +257,7 @@ func serve(ctx context.Context, stderr io.Writer, configPath, dataDirFlag string
 		return fmt.Errorf("load sessions: %w", err)
 	}
 	defer sessions.Close()
+	sessions.CheckSafetyConfig(ctx)
 
 	// Paths in the config are relative to the config file.
 	configDir := filepath.Dir(configPath)
@@ -332,6 +333,7 @@ func serve(ctx context.Context, stderr io.Writer, configPath, dataDirFlag string
 			live.Store(&next)
 			level.Set(next.Log.SlogLevel())
 			sessions.Limiter().Changed() // a raised concurrency limit lets waiting calls in
+			sessions.CheckSafetyConfig(ctx)
 			if !reflect.DeepEqual(prev.Providers, next.Providers) || prev.ModelOverridesFile != next.ModelOverridesFile {
 				go func() { _ = catalog.Refresh(ctx, "") }()
 			}
