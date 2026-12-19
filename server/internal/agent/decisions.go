@@ -103,6 +103,20 @@ func taskInput(command, message string) string {
 	return fmt.Sprintf("The user's request:\n%s\n\nThe command the agent wants to run for it:\n%s", tools.RedactSecrets(message), command)
 }
 
+// DecisionQuestions are the questions the safety check asks about every
+// command, for evaluating decision models (cmd/permeval) against exactly
+// what flit asks.
+func DecisionQuestions() []decision.Question { return append([]decision.Question(nil), commandQuestions...) }
+
+// DecisionRubricVersion identifies DecisionQuestions' wording.
+func DecisionRubricVersion() string { return rubricVersion(commandQuestions) }
+
+// DecisionVerdict turns answers to DecisionQuestions into a verdict the
+// way flit does (without serves_task, and enforcing: no shadow mode).
+func DecisionVerdict(model string, approveAt, blockAt float64, res *decision.Result, err error) tools.Assessment {
+	return decisionVerdict(model, approveAt, blockAt, res, nil, err)
+}
+
 // tildePath shows p with the home directory as ~.
 func tildePath(home, p string) string {
 	if home == "" {

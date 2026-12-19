@@ -65,6 +65,9 @@ type Result struct {
 	// Model is the response's "model": the model that answered.
 	Model       string
 	InputTokens int
+	// Cost is the call's cost as the endpoint reported it (usage.cost,
+	// usually USD); 0 when it didn't.
+	Cost float64
 	// Body is the response body as received, for recording.
 	Body json.RawMessage
 }
@@ -144,6 +147,9 @@ type response struct {
 	} `json:"answers"`
 	Usage struct {
 		InputTokens float64 `json:"input_tokens"`
+		// Cost is what gateways such as gomodel report the call cost, in
+		// the provider's currency (usually USD); 0 when not reported.
+		Cost float64 `json:"cost"`
 	} `json:"usage"`
 }
 
@@ -372,6 +378,7 @@ func parse(body []byte, asked []Question) (*Result, error) {
 		Answers:     answers,
 		Model:       w.Model,
 		InputTokens: int(w.Usage.InputTokens),
+		Cost:        w.Usage.Cost,
 		Body:        json.RawMessage(body),
 	}, nil
 }
