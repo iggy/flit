@@ -7,6 +7,7 @@ import 'package:flit/data/flit/flit_mappers.dart';
 import 'package:flit/domain/models/flit_cron.dart';
 import 'package:flit/domain/models/flit_event.dart';
 import 'package:flit/domain/models/flit_git.dart';
+import 'package:flit/domain/models/flit_health.dart';
 import 'package:flit/domain/models/flit_learning.dart';
 import 'package:flit/domain/models/flit_session.dart';
 import 'package:flit/domain/repositories/flit_repository.dart';
@@ -20,9 +21,11 @@ final class FlitRepositoryImpl implements FlitRepository {
       _roles = pb.RoleServiceClient(transport),
       _projects = pb.ProjectServiceClient(transport),
       _crons = pb.CronServiceClient(transport),
+      _system = pb.SystemServiceClient(transport),
       _learning = pb.LearningServiceClient(transport);
 
   final pb.CronServiceClient _crons;
+  final pb.SystemServiceClient _system;
   final pb.SessionServiceClient _sessions;
   final pb.ModelServiceClient _models;
   final pb.RoleServiceClient _roles;
@@ -31,6 +34,14 @@ final class FlitRepositoryImpl implements FlitRepository {
 
   /// Page size for [listSessions]; it fetches every page.
   static const int _pageSize = 200;
+
+  @override
+  Future<List<FlitHealthWarning>> healthWarnings() {
+    return flitCall(() async {
+      final res = await _system.health(pb.HealthRequest());
+      return res.warnings.map(healthWarningFromProto).toList();
+    });
+  }
 
   @override
   Future<List<FlitSession>> listSessions({String? projectId}) {

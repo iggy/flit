@@ -1178,6 +1178,18 @@ FlitFoldState _apply(FlitFoldState state, FlitEvent event) {
         ),
       ],
     ),
+    FlitSafetyCheckFailing() => s.copyWith(
+      messageIds: <String?>[...s.messageIds, null],
+      messageSeqs: <int>[...s.messageSeqs, event.seq],
+      messages: <ChatMessage>[
+        ...s.messages,
+        ChatMessage(
+          role: MessageRole.system,
+          text: '**Safety check failing:** ${safetyCheckFailingText(event)}',
+          timestamp: event.time,
+        ),
+      ],
+    ),
     FlitUnknownEvent() || FlitBranchCreated() || FlitBranchSwitched() => s,
   };
 }
@@ -1187,6 +1199,20 @@ String longTurnText(FlitLongTurn e) =>
     '${e.subagent ? 'A subagent' : 'The agent'} has made ${e.steps} model '
     'calls this turn. It may be working hard, or going round in circles; '
     'nothing was stopped.';
+
+/// What a [FlitSafetyCheckFailing] says, in the chat and in its
+/// notification. The same words as the server's own notification.
+String safetyCheckFailingText(FlitSafetyCheckFailing e) {
+  final detail =
+      '${e.errorClass.isEmpty ? '' : ' (${e.errorClass})'}'
+      '${e.message.isEmpty ? '' : ': ${e.message}'}';
+  const tail = "You're asked about every command it would rate.";
+  if (e.selfTest) {
+    return 'The shell safety check failed its self-test$detail. $tail';
+  }
+  return 'The shell safety check has failed ${e.failures} time(s) in a row'
+      '$detail. $tail';
+}
 
 /// Reply text for the call in progress: it has output now.
 FlitFoldState _callOutput(
@@ -1230,9 +1256,7 @@ FlitFoldState _permissionCheck(FlitFoldState s, FlitPermissionCheck e) {
       return _subagentEvent(s, id, e);
     }
   }
-  final text = e.reason.isEmpty
-      ? 'safety check: ${e.verdict.name}'
-      : 'safety check: ${e.verdict.name}, ${e.reason}';
+  final text = flitSafetyCheckSummary(e);
   final withSafety = s.copyWith(
     safety: <String, String>{...s.safety, e.toolCallId: text},
   );
@@ -1241,6 +1265,51 @@ FlitFoldState _permissionCheck(FlitFoldState s, FlitPermissionCheck e) {
     e.toolCallId,
     (t) => t.copyWith(summary: text),
   );
+}
+
+/// The one-line account of a safety check shown on its tool call.
+///
+/// A check by a decision model has probabilities, shown as numbers:
+/// `safety check: safe · reversible 0.97, harmful 0.01, serves_task 0.90`,
+/// with what a shadow-mode check would have done. One by a chat model (or
+/// logged before there were probabilities) has a verdict and a reason.
+String flitSafetyCheckSummary(FlitPermissionCheck e) {
+  final verdict = e.verdict.name;
+  final reason = e.reason.isEmpty ? '' : ', ${e.reason}';
+  // "error" is the generic class (a chat check failed): the reason says
+  // more.
+  if (e.verdict == FlitPermissionVerdict.error &&
+      e.errorClass.isNotEmpty &&
+      e.errorClass != 'error') {
+    return 'safety check: error (${e.errorClass})$reason';
+  }
+  if (e.probabilities.isEmpty && e.refused.isEmpty) {
+    return 'safety check: $verdict$reason';
+  }
+  final failed = e.errorClass.isEmpty ? '' : ' (${e.errorClass})';
+  final shadow = switch ((e.mode, e.modelVerdict)) {
+    ('shadow', FlitPermissionVerdict.safe) => ', shadow: would have cleared',
+    ('shadow', FlitPermissionVerdict.block) => ', shadow: would have refused',
+    ('shadow', FlitPermissionVerdict.ask) => ', shadow: would have asked',
+    ('shadow', FlitPermissionVerdict.error) => ', shadow: would have failed',
+    _ => '',
+  };
+  final numbers = <String>[
+    for (final name in _orderedQuestions(e.probabilities.keys))
+      '$name ${e.probabilities[name]!.toStringAsFixed(2)}',
+    for (final name in e.refused) '$name refused',
+  ];
+  return 'safety check: $verdict$failed$shadow · ${numbers.join(', ')}';
+}
+
+/// The decision model's questions in the order they read best: the known
+/// ones first, any others after them alphabetically.
+List<String> _orderedQuestions(Iterable<String> names) {
+  const known = <String>['reversible', 'harmful', 'serves_task'];
+  return <String>[
+    ...known.where(names.contains),
+    ...(names.where((n) => !known.contains(n)).toList()..sort()),
+  ];
 }
 
 String? _toolSummary(String? safety, bool truncated) {

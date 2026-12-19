@@ -6,10 +6,19 @@ import 'package:flit/domain/models/background_job.dart';
 import 'package:flit/domain/models/flit_cron.dart';
 import 'package:flit/domain/models/flit_event.dart';
 import 'package:flit/domain/models/flit_git.dart';
+import 'package:flit/domain/models/flit_health.dart';
 import 'package:flit/domain/models/flit_learning.dart';
 import 'package:flit/domain/models/flit_session.dart';
 import 'package:flit/domain/models/subagent.dart';
 import 'package:flit_api/flit_api.dart' as pb;
+
+FlitHealthWarning healthWarningFromProto(pb.HealthWarning w) {
+  return FlitHealthWarning(
+    id: w.id,
+    message: w.message,
+    since: w.hasSince() ? w.since.toDateTime() : null,
+  );
+}
 
 FlitTaskState taskStateFromProto(pb.TaskState state) {
   return switch (state) {
@@ -257,6 +266,19 @@ FlitTodoStatus _todoStatus(pb.TodoStatus s) {
     pb.TodoStatus.TODO_STATUS_IN_PROGRESS => FlitTodoStatus.inProgress,
     pb.TodoStatus.TODO_STATUS_COMPLETED => FlitTodoStatus.completed,
     _ => FlitTodoStatus.pending,
+  };
+}
+
+/// A safety check verdict; null when unspecified (the server didn't say).
+FlitPermissionVerdict? permissionVerdictFromProto(pb.PermissionVerdict v) {
+  return switch (v) {
+    pb.PermissionVerdict.PERMISSION_VERDICT_SAFE => FlitPermissionVerdict.safe,
+    pb.PermissionVerdict.PERMISSION_VERDICT_ASK => FlitPermissionVerdict.ask,
+    pb.PermissionVerdict.PERMISSION_VERDICT_BLOCK =>
+      FlitPermissionVerdict.block,
+    pb.PermissionVerdict.PERMISSION_VERDICT_ERROR =>
+      FlitPermissionVerdict.error,
+    _ => null,
   };
 }
 
@@ -608,18 +630,32 @@ FlitEvent eventFromProto(pb.Event e) {
         branchId: branch,
         toolCallId: c.toolCallId,
         command: c.command,
-        verdict: switch (c.verdict) {
-          pb.PermissionVerdict.PERMISSION_VERDICT_SAFE =>
-            FlitPermissionVerdict.safe,
-          pb.PermissionVerdict.PERMISSION_VERDICT_ASK =>
-            FlitPermissionVerdict.ask,
-          pb.PermissionVerdict.PERMISSION_VERDICT_BLOCK =>
-            FlitPermissionVerdict.block,
-          _ => FlitPermissionVerdict.error,
-        },
+        verdict:
+            permissionVerdictFromProto(c.verdict) ??
+            FlitPermissionVerdict.error,
         reason: c.reason,
         provider: c.provider,
         model: c.model,
+        protocol: c.protocol,
+        mode: c.mode,
+        modelVerdict: permissionVerdictFromProto(c.modelVerdict),
+        probabilities: Map<String, double>.unmodifiable(c.probabilities),
+        refused: List<String>.unmodifiable(c.refused),
+        errorClass: c.errorClass,
+        answeredBy: c.answeredBy,
+        inputTokens: c.inputTokens.toInt(),
+        cost: c.cost,
+      );
+    case pb.Event_Payload.safetyCheckFailing:
+      final f = e.safetyCheckFailing;
+      return FlitSafetyCheckFailing(
+        seq: seq,
+        time: time,
+        branchId: branch,
+        failures: f.failures,
+        errorClass: f.errorClass,
+        message: f.message,
+        selfTest: f.selfTest,
       );
     // Prompt cache saves and restores are for flit debug session; the chat
     // has nothing to show for them.

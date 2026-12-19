@@ -1,6 +1,7 @@
 import 'package:flit/domain/models/flit_cron.dart';
 import 'package:flit/domain/models/flit_event.dart';
 import 'package:flit/domain/models/flit_git.dart';
+import 'package:flit/domain/models/flit_health.dart';
 import 'package:flit/domain/models/flit_learning.dart';
 import 'package:flit/domain/models/flit_session.dart';
 
@@ -9,6 +10,11 @@ import 'package:flit/domain/models/flit_session.dart';
 /// Implementations throw [GatewayException] subclasses on failure, never a
 /// transport error.
 abstract interface class FlitRepository {
+  /// Problems the server reports about itself (SystemService.Health), such
+  /// as its shell safety check failing its self-test. Empty when it is
+  /// well.
+  Future<List<FlitHealthWarning>> healthWarnings();
+
   /// Sessions, most recently updated first; only [projectId]'s when set.
   Future<List<FlitSession>> listSessions({String? projectId});
 
