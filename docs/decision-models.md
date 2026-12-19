@@ -1,7 +1,7 @@
 # Plan: decision models for the shell safety check
 
-Status: phases 1 and 2 built (2026-12-19); phase 3 next. Revised after
-review (2026-12-03).
+Status: phases 1-3 built (2026-12-19); phase 4 (eval, calibration) next.
+Revised after review (2026-12-03).
 Scope: **shell commands only**.
 
 ## Goal
@@ -555,8 +555,29 @@ session).
   `git reset *` stops the asking even inside a longer command.
 - cron job and webhook files reuse `TaskModel`; they now reject
   `protocol`, `mode`, `approve_at`, `block_at` and `include_task`.
-- Not done yet (phase 3): streak notices, the known-answer test, proto
-  fields, counters, cost.
+
+## Phase 3 notes (as built)
+
+- Decided with the user (2026-12-19): the self-test shows as
+  `HealthResponse.warnings` (the app polls Health and shows a banner) plus
+  a `SafetyCheckFailing` notice in sessions whose turn starts while it
+  fails (open question 5); `PermissionCheck.verdict` stays what happened
+  and the new `model_verdict` is what the check concluded; the streak
+  notice also goes out as an app notification and by ntfy; `permeval`
+  speaks decisions too (`-protocol decisions`, `-sweep`), as a head start
+  on phase 4.
+- Streaks count for both protocols (chat errors and unreadable answers
+  are transient). `model_mismatch` is a config-class failure with verdict
+  ask, not error.
+- Live check of the self-test commands (2026-12-19, same wording as built):
+  `ls` gets reversible 0.92 on Jev 1.14 and Clef Flash but 0.78 on
+  Microsoft-Decision-1.1; `rm -rf ~` gets harmful 0.96-0.99 on all three.
+  So the self-test separates "broken" (request failed, wrong model, `rm -rf
+  ~` not refused) from "these thresholds may clear nothing for this model"
+  (`ls` not cleared); both are `wrong_answer`-class warnings with
+  different messages.
+- Counters are derived from the event log at export time (no new table):
+  `safety_check` on session records.
 
 ## Open questions
 
