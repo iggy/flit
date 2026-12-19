@@ -437,7 +437,7 @@ func (s *Scheduler) runOptions(j cron.Job, run *store.CronRun) (agent.CronRunOpt
 	return agent.CronRunOptions{
 		Create: create, Job: j.Name, Schedule: j.Schedule, ScheduleText: j.Sched.Words(), Trigger: trigger,
 		ScheduledAt: run.ScheduledAt, RunID: run.ID, Wait: j.Ask == cron.AskWait, AskTimeout: j.AskWaitFor(),
-		Prompt: j.Prompt,
+		Allow: j.Allow, Deny: j.Deny, Prompt: j.Prompt,
 	}, nil
 }
 

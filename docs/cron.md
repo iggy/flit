@@ -22,6 +22,8 @@ enabled: true                  # default true
 ask: deny                      # deny (default) or wait
 ask_timeout: 1h                # with ask: wait; default 1h
 yolo: false                    # default false
+allow: ["gh pr merge*"]        # shell patterns for this job only; see below
+deny: ["git push --force*"]
 timezone: Europe/Berlin        # default the server's
 catch_up: 1h                   # default 1h; 0 never catches up
 keep_runs: 50                  # default 50
@@ -140,6 +142,30 @@ still ask is affected:
 - `yolo: true` runs every command that no deny rule matches, the same as
   yolo mode in a session. Deny rules always win.
 
+### Rules for one job: `allow` and `deny`
+
+A job's own `allow` and `deny` patterns are added to `shell.allow` and
+`shell.deny` in `config.yaml` for that job's runs only. They work like
+the global ones (see [shell.md](shell.md)): `allow` lets matching
+commands run without asking, and `deny` refuses matching commands, yolo
+mode included. A global deny rule can't be undone by a job's `allow`.
+Use them to give one job a command you don't want allowed everywhere:
+
+```yaml
+---
+schedule: daily at 6:00
+project: my-site
+allow: ["gh pr list*", "gh pr checks*", "gh pr merge * --squash*"]
+---
+Merge open Renovate PRs whose checks all pass. Report what you merged.
+```
+
+The run's prompt lists the job's `allow` patterns, so the model knows it
+may use them. The patterns apply while the run's turn lasts; if you keep
+chatting in the session afterwards, the global rules apply as usual.
+Like `precheck`, only you can set them, by editing the file: the `cron`
+tool can't set or change them, and keeps what the file says.
+
 ## Creating jobs from a chat: the `cron` tool
 
 Sessions have a `cron` tool that lists, creates, edits, removes and runs
@@ -148,7 +174,10 @@ nightly build". The model turns that into one of the supported schedule
 forms and tells you what it picked. **Creating, editing and removing a job
 always asks you first**, even in yolo mode, because it schedules work that
 runs later with nobody watching. When the tool edits a file, it rewrites
-the file, and comments in it are lost.
+the file, and comments in it are lost. It can't set `allow`, `deny` or
+`precheck`, but an edit keeps them, so an edit that changes the prompt of
+a job with `allow` patterns keeps those patterns too; check what it asks
+you to approve.
 
 ## In the app
 

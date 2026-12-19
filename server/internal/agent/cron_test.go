@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,6 +112,51 @@ func TestCronRunYoloRunsCommands(t *testing.T) {
 	}
 	if res := h.llm.Requests()[3].Messages; !strings.Contains(res[len(res)-1].Content, "denied by flit's shell rules") {
 		t.Errorf("deny result: %+v", res[len(res)-1])
+	}
+}
+
+func TestCronRunOwnAllowAndDeny(t *testing.T) {
+	h := newHarness(t)
+	h.llm.Push(shellCall("echo merged"), shellCall("echo other"), llmtest.Response{Chunks: llmtest.Text("done")})
+	id, done := h.cronRun(CronRunOptions{Allow: []string{"echo merged*"}})
+	out := waitOutcome(t, done)
+	if out.Failed || len(out.Refused) != 1 || out.Refused[0] != "echo other" {
+		t.Fatalf("outcome %+v", out)
+	}
+	all, _ := h.st.Events(context.Background(), id, 1, 1000)
+	user, _ := find(all, (*flitv1.Event).GetMessageDone, notNil)
+	if !strings.Contains(user.Text, "run without approval: echo merged*.") {
+		t.Errorf("prompt %q", user.Text)
+	}
+	tool, _ := find(all, (*flitv1.Event).GetToolCallDone, notNil)
+	if tool.IsError || !strings.Contains(tool.Result, "merged") {
+		t.Errorf("allowed command: %+v", tool)
+	}
+
+	// The job's patterns end with the run: a later turn asks again.
+	h.llm.Push(shellCall("echo merged")) // interrupted at the prompt
+	info, _ := h.m.Get(context.Background(), id)
+	w := h.watch(id, info.LastSeq+1)
+	if _, err := h.m.Send(context.Background(), id, "again"); err != nil {
+		t.Fatal(err)
+	}
+	w.waitState(flitv1.TaskState_TASK_STATE_WAITING)
+	if _, err := h.m.Interrupt(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	w.waitTurnEnd()
+
+	// The job's deny patterns win over yolo, and over the global allow list.
+	h.mu.Lock()
+	h.cfg.Shell.Allow = []string{"echo *"}
+	h.mu.Unlock()
+	h.llm.Push(shellCall("echo no"), llmtest.Response{Chunks: llmtest.Text("done")})
+	yolo := true
+	id, done = h.cronRun(CronRunOptions{Create: CreateOptions{Yolo: &yolo}, Deny: []string{"echo no*"}})
+	waitOutcome(t, done)
+	all, _ = h.st.Events(context.Background(), id, 1, 1000)
+	if tool, _ := find(all, (*flitv1.Event).GetToolCallDone, notNil); !tool.IsError || !strings.Contains(tool.Result, "denied by flit's shell rules") {
+		t.Errorf("denied command: %+v", tool)
 	}
 }
 
@@ -290,6 +336,23 @@ func TestCronToolAlwaysAsks(t *testing.T) {
 	if !strings.HasPrefix(j.Schedule, "at ") || j.Prompt != "Check CI." || j.Ask != cron.AskWait || !j.Sched.OneShot() {
 		t.Fatalf("edited: %+v", j)
 	}
+	// The tool keeps the file's own allow and deny patterns, and can't set them.
+	path := filepath.Join(crons.dir, "morning.md")
+	data, _ := os.ReadFile(path)
+	data = []byte(strings.Replace(string(data), "---\n", "---\nallow: [\"gh pr merge*\"]\ndeny: [\"git push --force*\"]\n", 1))
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(`{"action":"edit","name":"morning","allow":["*"]}`, nil); !r.IsError || !strings.Contains(r.Result, `unknown field "allow"`) {
+		t.Fatalf("tool set allow: %+v", r)
+	}
+	if r := run(`{"action":"edit","name":"morning","prompt":"Merge it."}`, &yes); r.IsError {
+		t.Fatalf("edit: %+v", r)
+	}
+	j = cron.Load(path)
+	if j.Err != nil || j.Prompt != "Merge it." || !slices.Equal(j.Allow, []string{"gh pr merge*"}) || !slices.Equal(j.Deny, []string{"git push --force*"}) {
+		t.Fatalf("allow/deny not kept: %+v", j)
+	}
 	if r := run(`{"action":"run","name":"morning"}`, nil); r.IsError || len(crons.ran) != 1 {
 		t.Fatalf("run: %+v", r)
 	}
@@ -302,8 +365,8 @@ func TestCronToolAlwaysAsks(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(crons.dir, "morning.md")); !os.IsNotExist(err) {
 		t.Fatal("job not removed")
 	}
-	if crons.rescans != 3 {
-		t.Errorf("rescans = %d, want 3", crons.rescans)
+	if crons.rescans != 4 {
+		t.Errorf("rescans = %d, want 4", crons.rescans)
 	}
 }
 

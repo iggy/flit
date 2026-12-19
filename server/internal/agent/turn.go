@@ -546,7 +546,7 @@ func (s *session) runTool(ctx context.Context, turnID string, set []tools.Tool, 
 	cfg, info := s.m.cfg(), s.snapshot()
 	env := &tools.Env{
 		Dir:   info.WorkingDir,
-		Shell: cfg.Shell,
+		Shell: s.shellRules(cfg),
 		Yolo:  info.Yolo,
 		Output: func(out string) {
 			liveMu.Lock()

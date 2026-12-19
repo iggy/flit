@@ -395,7 +395,7 @@ func (r *subagentRun) runTool(ctx context.Context, set []tools.Tool, tc llm.Tool
 	cfg, info := r.s.m.cfg(), r.s.snapshot()
 	env := &tools.Env{
 		Dir:      info.WorkingDir,
-		Shell:    cfg.Shell,
+		Shell:    r.s.shellRules(cfg),
 		ReadDirs: r.s.readDirs(),
 		Files:    r.files,
 		Output: func(out string) {

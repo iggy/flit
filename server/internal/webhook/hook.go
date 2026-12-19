@@ -18,6 +18,8 @@
 //	ask: deny                      # or wait
 //	ask_timeout: 1h
 //	yolo: false
+//	allow: ["gh pr merge*"]        # shell patterns, for this hook's runs only
+//	deny: ["git push --force*"]
 //	concurrency: 1                 # runs of this hook at once; more queue
 //	keep_runs: 50
 //	---
@@ -91,6 +93,10 @@ type Hook struct {
 	Ask        string         `yaml:"ask"`
 	AskTimeout *cron.Duration `yaml:"ask_timeout"`
 	Yolo       bool           `yaml:"yolo"`
+	// Allow and Deny are shell patterns added to shell.allow and
+	// shell.deny for this hook's runs only.
+	Allow Strings `yaml:"allow"`
+	Deny  Strings `yaml:"deny"`
 	// Concurrency is how many runs of the hook may go at once; deliveries
 	// beyond it wait their turn.
 	Concurrency int `yaml:"concurrency"`
@@ -345,6 +351,9 @@ func (h *Hook) check() error {
 	}
 	if h.Concurrency < 0 {
 		return errors.New("concurrency must not be negative")
+	}
+	if err := cron.CheckPatterns(h.Allow, h.Deny); err != nil {
+		return err
 	}
 	if (h.Model.Provider == "") != (h.Model.Model == "") {
 		return errors.New("model: set both provider and model")
