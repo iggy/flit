@@ -414,7 +414,7 @@ func (s *Service) runOptions(h webhook.Hook, d webhook.Delivery, run *store.Webh
 	return agent.WebhookRunOptions{
 		Create: create, Hook: h.Name, Source: h.Source, Event: d.Event, Action: d.Action, DeliveryID: d.ID,
 		About: d.About, URL: d.URL, RunID: run.ID, Wait: h.Ask == cron.AskWait, AskTimeout: h.AskWaitFor(),
-		Prompt: h.Prompt, Details: d.Details,
+		Allow: h.Allow, Deny: h.Deny, Prompt: h.Prompt, Details: d.Details,
 	}, nil
 }
 

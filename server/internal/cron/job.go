@@ -13,6 +13,8 @@
 //	ask: deny                      # or wait
 //	ask_timeout: 1h
 //	yolo: false
+//	allow: ["gh pr merge*"]        # shell patterns, for this job's runs only
+//	deny: ["git push --force*"]
 //	timezone: Europe/Berlin        # default the server's
 //	catch_up: 1h                   # 0 never catches up
 //	keep_runs: 50
@@ -106,9 +108,14 @@ type Job struct {
 	Ask        string    `yaml:"ask"`
 	AskTimeout *Duration `yaml:"ask_timeout"`
 	Yolo       bool      `yaml:"yolo"`
-	Timezone   string    `yaml:"timezone"`
-	CatchUp    *Duration `yaml:"catch_up"`
-	KeepRuns   int       `yaml:"keep_runs"`
+	// Allow and Deny are shell patterns added to shell.allow and
+	// shell.deny for this job's runs only. Only you set them, by editing
+	// the file; the cron tool keeps what is there.
+	Allow    []string  `yaml:"allow"`
+	Deny     []string  `yaml:"deny"`
+	Timezone string    `yaml:"timezone"`
+	CatchUp  *Duration `yaml:"catch_up"`
+	KeepRuns int       `yaml:"keep_runs"`
 	// Precheck is a shell command run before scheduled and catch-up runs; a
 	// non-zero exit skips the run. Empty means none.
 	Precheck        string    `yaml:"precheck"`
@@ -302,6 +309,9 @@ func (j *Job) check(now time.Time) error {
 	if j.PrecheckTimeout != nil && *j.PrecheckTimeout == 0 {
 		return errors.New("precheck_timeout must be more than 0")
 	}
+	if err := CheckPatterns(j.Allow, j.Deny); err != nil {
+		return err
+	}
 	if j.Dir != "" {
 		dir, err := ExpandDir(j.Dir)
 		if err != nil {
@@ -327,6 +337,21 @@ func ExpandDir(dir string) (string, error) {
 	return filepath.Clean(dir), nil
 }
 
+// CheckPatterns checks a job's or hook's allow and deny shell patterns.
+func CheckPatterns(allow, deny []string) error {
+	for _, l := range []struct {
+		key  string
+		pats []string
+	}{{"allow", allow}, {"deny", deny}} {
+		for _, p := range l.pats {
+			if strings.TrimSpace(p) == "" {
+				return fmt.Errorf("%s: empty pattern", l.key)
+			}
+		}
+	}
+	return nil
+}
+
 // Spec is what a job file says, for writing one.
 type Spec struct {
 	Schedule   string
@@ -341,8 +366,10 @@ type Spec struct {
 	Timezone   string
 	CatchUp    string
 	KeepRuns   int
-	// Precheck, PrecheckTimeout and PrecheckRecord are only ever set by
-	// hand in the file; the cron tool keeps what is there.
+	// Precheck, PrecheckTimeout, PrecheckRecord, Allow and Deny are only
+	// ever set by hand in the file; the cron tool keeps what is there.
+	Allow           []string
+	Deny            []string
 	Precheck        string
 	PrecheckTimeout string
 	PrecheckRecord  bool
@@ -377,6 +404,14 @@ func Format(s Spec) []byte {
 	if s.Yolo {
 		b.WriteString("yolo: true\n")
 	}
+	patterns := func(k string, v []string) {
+		if len(v) > 0 {
+			out, _ := yaml.Marshal(map[string][]string{k: v})
+			b.Write(out)
+		}
+	}
+	patterns("allow", s.Allow)
+	patterns("deny", s.Deny)
 	kv("timezone", s.Timezone)
 	kv("catch_up", s.CatchUp)
 	if s.KeepRuns > 0 {
@@ -401,7 +436,7 @@ func SpecOf(j Job) Spec {
 	s := Spec{
 		Schedule: j.Schedule, Project: j.Project, Dir: j.Dir, Role: j.Role, Model: j.Model, Enabled: j.Enabled,
 		Yolo: j.Yolo, Timezone: j.Timezone, KeepRuns: j.KeepRuns, Prompt: j.Prompt,
-		Precheck: j.Precheck, PrecheckRecord: j.PrecheckRecord,
+		Precheck: j.Precheck, PrecheckRecord: j.PrecheckRecord, Allow: j.Allow, Deny: j.Deny,
 	}
 	if j.PrecheckTimeout != nil {
 		s.PrecheckTimeout = time.Duration(*j.PrecheckTimeout).String()

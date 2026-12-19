@@ -149,6 +149,19 @@ func TestParseGitHub(t *testing.T) {
 	}
 }
 
+func TestParseAllowDeny(t *testing.T) {
+	h, err := Parse([]byte("---\nsource: github\nsecret: x\nevents: [pull_request]\nallow: gh pr merge*\ndeny: [\"git push --force*\"]\n---\nDo it.\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Allow) != 1 || h.Allow[0] != "gh pr merge*" || len(h.Deny) != 1 || h.Deny[0] != "git push --force*" {
+		t.Fatalf("hook %+v", h)
+	}
+	if _, err := Parse([]byte("---\nsource: github\nsecret: x\nevents: [pull_request]\ndeny: [\"\"]\n---\nDo it.\n")); err == nil {
+		t.Fatal("empty deny pattern accepted")
+	}
+}
+
 func TestParseSingleStrings(t *testing.T) {
 	h, err := Parse([]byte("---\nsource: github\nsecret: x\nevents: \"*\"\nrepos: iggy/flit\nignore_senders: '*[bot]'\n---\nDo it.\n"))
 	if err != nil {

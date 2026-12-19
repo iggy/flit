@@ -25,16 +25,15 @@ type WebhookRunOptions struct {
 	// Wait and AskTimeout are as in CronRunOptions.
 	Wait       bool
 	AskTimeout time.Duration
+	// Allow and Deny are as in CronRunOptions.
+	Allow, Deny []string
 	// Prompt is the hook's prompt; Details describe the event (they came
 	// from the sender, so the model is told not to trust them).
 	Prompt, Details string
 }
 
 func webhookPreamble(o WebhookRunOptions) string {
-	approval := "Commands that need approval are refused, so don't count on them."
-	if o.Wait {
-		approval = fmt.Sprintf("Commands that need approval wait up to %s for someone to answer and are refused if nobody does.", o.AskTimeout)
-	}
+	approval := approvalNote(o.Wait, o.AskTimeout, o.Allow)
 	event := o.Event
 	if o.Action != "" {
 		event += "." + o.Action
@@ -65,7 +64,7 @@ func (m *Manager) StartWebhookRun(ctx context.Context, o WebhookRunOptions) (sto
 	}
 	return m.startUnattended(ctx, unattendedStart{
 		create: o.Create, tasks: []string{"webhook", "cron"}, wait: o.Wait, timeout: o.AskTimeout,
-		prompt: webhookPreamble(o), client: "webhook",
+		allow: o.Allow, deny: o.Deny, prompt: webhookPreamble(o), client: "webhook",
 		opening: func(yolo bool) *flitv1.Event {
 			return &flitv1.Event{Payload: &flitv1.Event_WebhookRun{WebhookRun: &flitv1.WebhookRunStarted{
 				Hook: o.Hook, Source: o.Source, Event: o.Event, Action: o.Action, DeliveryId: o.DeliveryID,

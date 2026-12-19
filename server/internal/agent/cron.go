@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -11,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	flitv1 "github.com/iggy/flit/server/gen/flit/v1"
+	"github.com/iggy/flit/server/internal/config"
 	"github.com/iggy/flit/server/internal/store"
 	"github.com/iggy/flit/server/internal/tools"
 )
@@ -31,6 +33,9 @@ type CronRunOptions struct {
 	// them; otherwise they are refused at once.
 	Wait       bool
 	AskTimeout time.Duration
+	// Allow and Deny are the job's own shell patterns, added to the
+	// config's for this run.
+	Allow, Deny []string
 	// Prompt is the job's prompt; the unattended preamble is added.
 	Prompt string
 }
@@ -100,9 +105,11 @@ func isNothing(summary string) bool {
 type unattended struct {
 	wait    bool
 	timeout time.Duration
-	refused []string
-	final   string
-	done    chan CronOutcome
+	// allow and deny are the job's or hook's own shell patterns.
+	allow, deny []string
+	refused     []string
+	final       string
+	done        chan CronOutcome
 }
 
 // CronControl is what the cron tool needs from the scheduler.
@@ -120,11 +127,21 @@ type CronControl interface {
 // NothingToReport is what a run replies when there's nothing to report.
 const NothingToReport = "nothing to report"
 
-func cronPreamble(o CronRunOptions) string {
-	approval := "Commands that need approval are refused, so don't count on them."
-	if o.Wait {
-		approval = fmt.Sprintf("Commands that need approval wait up to %s for someone to answer and are refused if nobody does.", o.AskTimeout)
+// approvalNote tells an unattended run's model what happens to commands
+// that need approval, and which ones its job or hook allows.
+func approvalNote(wait bool, timeout time.Duration, allow []string) string {
+	note := "Commands that need approval are refused, so don't count on them."
+	if wait {
+		note = fmt.Sprintf("Commands that need approval wait up to %s for someone to answer and are refused if nobody does.", timeout)
 	}
+	if len(allow) > 0 {
+		note += " Commands matching these patterns (\"*\" matches anything) run without approval: " + strings.Join(allow, ", ") + "."
+	}
+	return note
+}
+
+func cronPreamble(o CronRunOptions) string {
+	approval := approvalNote(o.Wait, o.AskTimeout, o.Allow)
 	return fmt.Sprintf(`This is an unattended run of the cron job %q (%s). Nobody is watching: no one can answer questions while it runs. %s If something you need is refused, carry on without it if you can and mention it in your report.
 
 When you're done, finish with a short report of what you found or did. Its first line should sum it up: it is shown in lists and notifications. If there is nothing worth reporting, reply with exactly "%s".
@@ -143,7 +160,8 @@ func (m *Manager) StartCronRun(ctx context.Context, o CronRunOptions) (store.Ses
 		ask = flitv1.CronAsk_CRON_ASK_WAIT
 	}
 	return m.startUnattended(ctx, unattendedStart{
-		create: o.Create, tasks: []string{"cron"}, wait: o.Wait, timeout: o.AskTimeout, prompt: cronPreamble(o), client: "cron",
+		create: o.Create, tasks: []string{"cron"}, wait: o.Wait, timeout: o.AskTimeout, allow: o.Allow, deny: o.Deny,
+		prompt: cronPreamble(o), client: "cron",
 		opening: func(yolo bool) *flitv1.Event {
 			return &flitv1.Event{Payload: &flitv1.Event_CronRun{CronRun: &flitv1.CronRunStarted{
 				Job: o.Job, Schedule: o.Schedule, ScheduleText: o.ScheduleText, Trigger: o.Trigger,
@@ -159,12 +177,13 @@ type unattendedStart struct {
 	create CreateOptions
 	// tasks are the agent.tasks entries to try, in order, for the model
 	// when neither the run nor its role picks one.
-	tasks   []string
-	wait    bool
-	timeout time.Duration
-	prompt  string
-	client  string
-	opening func(yolo bool) *flitv1.Event
+	tasks       []string
+	wait        bool
+	timeout     time.Duration
+	allow, deny []string
+	prompt      string
+	client      string
+	opening     func(yolo bool) *flitv1.Event
 }
 
 // startUnattended creates a run's session, records its opening event and
@@ -200,7 +219,7 @@ func (m *Manager) startUnattended(ctx context.Context, o unattendedStart) (store
 	if err != nil {
 		return store.Session{}, nil, err
 	}
-	u := &unattended{wait: o.wait, timeout: o.timeout, done: make(chan CronOutcome, 1)}
+	u := &unattended{wait: o.wait, timeout: o.timeout, allow: o.allow, deny: o.deny, done: make(chan CronOutcome, 1)}
 	s.mu.Lock()
 	s.unattended = u
 	_, err = s.appendLocked(o.opening(s.info.Yolo))
@@ -253,6 +272,21 @@ func (s *session) noteFinal(text string) {
 	if s.unattended != nil {
 		s.unattended.final = text
 	}
+}
+
+// shellRules is cfg's shell rules plus, while an unattended run's turn
+// runs, its job's or hook's own allow and deny patterns.
+func (s *session) shellRules(cfg config.Config) config.Shell {
+	sh := cfg.Shell
+	s.mu.Lock()
+	u := s.unattended
+	s.mu.Unlock()
+	if u == nil {
+		return sh
+	}
+	sh.Allow = append(slices.Clip(sh.Allow), u.allow...)
+	sh.Deny = append(slices.Clip(sh.Deny), u.deny...)
+	return sh
 }
 
 // finishUnattendedLocked reports how an unattended run's turn ended.

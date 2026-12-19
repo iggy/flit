@@ -31,6 +31,8 @@ enabled: true                   # default true
 ask: deny                       # deny (default) or wait
 ask_timeout: 1h                 # with ask: wait; default 1h
 yolo: false                     # default false
+allow: ["gh pr merge*"]         # shell patterns for this hook only
+deny: ["git push --force*"]
 concurrency: 1                  # runs of this hook at once; default 1
 keep_runs: 50                   # default 50
 ---
@@ -139,6 +141,12 @@ the normal rules apply first, and only what would still ask is affected.
 `ask: deny` refuses it at once, `ask: wait` holds the prompt for you to
 answer from the app for up to `ask_timeout`, and `yolo: true` runs every
 command no deny rule matches.
+
+A hook's own `allow` and `deny` patterns are added to `shell.allow` and
+`shell.deny` for that hook's runs only, as for cron jobs (see
+[cron.md](cron.md#rules-for-one-job-allow-and-deny)). On a public
+repository they are a safer choice than `yolo`: allow only the commands
+the hook needs.
 
 Be careful with `yolo` on public repositories: anyone can open a PR or an
 issue, and its text ends up in the prompt. Deny rules still apply.
