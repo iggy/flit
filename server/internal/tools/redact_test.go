@@ -168,7 +168,10 @@ var redactCases = []struct {
 		`echo [REDACTED] [REDACTED] [REDACTED]`},
 	{"slack tokens", `echo xoxb-123456789012-abcdef xoxp-1234567890-abc`,
 		`echo [REDACTED] [REDACTED]`},
-	{"aws key ids", `aws --profile x s3 ls # AKIAIOSFODNN7EXAMPLE ASIAIOSFODNN7EXAMPLE`,
+	// Fake AWS key ids that match the shape without being real (or example)
+	// keys, so they don't trip secret scanning. 16 base32-ish chars after the
+	// AKIA/ASIA prefix, all uppercase.
+	{"aws key ids", `aws --profile x s3 ls # AKIAZZZZZZZZZZZZZZZZ ASIAZZZZZZZZZZZZZZZZ`,
 		`aws --profile x s3 ls # [REDACTED] [REDACTED]`},
 	{"token in a path", `cat /tmp/ghp_abcdefghijklmnopqrstuvwxyz0123456789.txt`,
 		`cat /tmp/[REDACTED].txt`},
@@ -176,8 +179,8 @@ var redactCases = []struct {
 		`echo ghp_short sk-short AKIA123 xoxb-1 glpat-abc github_pat_x`},
 	{"shape inside a longer word", `git checkout risk-assessment-for-something-long task-aaaaaaaaaaaaaaaaaaaaaaaaa`,
 		`git checkout risk-assessment-for-something-long task-aaaaaaaaaaaaaaaaaaaaaaaaa`},
-	{"aws key id too long", `echo AKIAIOSFODNN7EXAMPLE12`,
-		`echo AKIAIOSFODNN7EXAMPLE12`},
+	{"aws key id too long", `echo AKIAZZZZZZZZZZZZZZZZ12`,
+		`echo AKIAZZZZZZZZZZZZZZZZ12`},
 
 	// Several rules at once.
 	{"mixed", `export TOKEN=abc; curl -H "Authorization: Bearer $TOKEN" https://u:p@x.example`,
