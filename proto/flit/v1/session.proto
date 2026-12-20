@@ -610,6 +610,7 @@ message Event {
     JobNoticeDelivered job_notice_delivered = 56;
     StatusUpdated status_updated = 57;
     LongTurn long_turn = 58;
+    SafetyCheckFailing safety_check_failing = 59;
   }
 }
 
@@ -942,6 +943,56 @@ message PermissionCheck {
   // The recorded model call (see flit export) and the turn it ran in.
   string model_call_id = 7;
   string turn_id = 8;
+  // How the check talks to its model: "chat" (a prompted chat model) or
+  // "decisions" (a decision model; see docs/shell.md). Empty on checks
+  // recorded before this field existed (chat).
+  string protocol = 9;
+  // For decisions: "shadow" (verdict is always ASK; model_verdict is what
+  // the check would have done) or "enforce".
+  string mode = 10;
+  // What the check itself concluded. verdict is what happened: they differ
+  // in shadow mode, where the user is asked whatever the check concluded.
+  PermissionVerdict model_verdict = 11;
+  // For decisions: each question's probability, by question name
+  // (reversible, harmful, serves_task). Refused questions are missing and
+  // listed in refused.
+  map<string, double> probabilities = 12;
+  repeated string refused = 13;
+  // Why the check failed: timeout, rate_limited, http, malformed, auth or
+  // unsupported (a decisions request), config (the provider's headers),
+  // error (a chat request), with verdict ERROR; or model_mismatch, with
+  // verdict ASK, when a model other than the configured one answered.
+  // Empty when the check got a usable answer.
+  string error_class = 14;
+  // The model that answered, as the endpoint named it (may differ from
+  // model: a gateway's upstream name, or another model after a failover).
+  string answered_by = 15;
+  // Identifies the questions' wording; verdicts are comparable only within
+  // one version.
+  string rubric_version = 16;
+  // Input tokens and cost (as the endpoint reported it, usually USD; 0 if
+  // not reported) over the check's requests.
+  int64 input_tokens = 17;
+  double cost = 18;
+}
+
+// SafetyCheckFailing says the shell safety check isn't working, so the user
+// is being asked about every command it would have rated. Sent once per
+// streak of failures in a turn's session (after 3 transient failures in a
+// row, or the first configuration failure: a bad key, a model or provider
+// that can't answer, another model answering), and at the start of a
+// session's first turn while the check's self-test is failing.
+message SafetyCheckFailing {
+  // Failures in a row so far; 0 for a self-test notice.
+  int32 failures = 1;
+  // The last failure's class (see PermissionCheck.error_class; for the
+  // self-test also wrong_answer: a known command got the wrong verdict)
+  // and message.
+  string error_class = 2;
+  string message = 3;
+  // Set when this is the self-test (known-answer test run when the config
+  // loads) failing rather than a streak.
+  bool self_test = 4;
 }
 
 // ModelCallStarted is a request to the model for message message_id being

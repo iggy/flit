@@ -17,6 +17,7 @@ import 'package:flit/presentation/flit/flit_branch_controls.dart';
 import 'package:flit/presentation/flit/flit_call_status.dart';
 import 'package:flit/presentation/flit/flit_changes.dart';
 import 'package:flit/presentation/flit/flit_compaction.dart';
+import 'package:flit/presentation/flit/flit_health_warnings.dart';
 import 'package:flit/presentation/flit/flit_job_notice.dart';
 import 'package:flit/presentation/flit/flit_learn_sheet.dart';
 import 'package:flit/presentation/flit/flit_mcp_sheet.dart';
@@ -580,6 +581,7 @@ class _FlitChatScreenState extends ConsumerState<FlitChatScreen>
       body: SafeArea(
         child: Column(
           children: <Widget>[
+            const FlitHealthWarnings(),
             FlitStatusStrip(
               provider: provider,
               model: model,

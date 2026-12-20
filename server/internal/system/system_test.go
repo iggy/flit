@@ -179,3 +179,18 @@ func TestServerURL(t *testing.T) {
 }
 
 func second[T any](_ T, err error) error { return err }
+
+func TestHealthWarnings(t *testing.T) {
+	s := &system.Service{}
+	res, err := s.Health(context.Background(), &flitv1.HealthRequest{})
+	if err != nil || res.Status != flitv1.HealthResponse_STATUS_SERVING || len(res.Warnings) != 0 {
+		t.Fatalf("no warnings: %+v, %v", res, err)
+	}
+	s.Warnings = func() []*flitv1.HealthWarning {
+		return []*flitv1.HealthWarning{{Id: "safety_check_self_test", Message: "bad key"}}
+	}
+	res, err = s.Health(context.Background(), &flitv1.HealthRequest{})
+	if err != nil || len(res.Warnings) != 1 || res.Warnings[0].Id != "safety_check_self_test" {
+		t.Fatalf("warnings: %+v, %v", res, err)
+	}
+}

@@ -245,9 +245,11 @@ class HealthRequest extends $pb.GeneratedMessage {
 class HealthResponse extends $pb.GeneratedMessage {
   factory HealthResponse({
     HealthResponse_Status? status,
+    $core.Iterable<HealthWarning>? warnings,
   }) {
     final result = HealthResponse._();
     if (status != null) result.status = status;
+    if (warnings != null) result.warnings.addAll(warnings);
     return result;
   }
 
@@ -266,6 +268,8 @@ class HealthResponse extends $pb.GeneratedMessage {
       createEmptyInstance: HealthResponse.$_createMessage)
     ..aE<HealthResponse_Status>(1, _omitFieldNames ? '' : 'status',
         enumValues: HealthResponse_Status.values)
+    ..pPM<HealthWarning>(2, _omitFieldNames ? '' : 'warnings',
+        subBuilder: HealthWarning.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -298,6 +302,97 @@ class HealthResponse extends $pb.GeneratedMessage {
   $core.bool hasStatus() => $_has(0);
   @$pb.TagNumber(1)
   void clearStatus() => $_clearField(1);
+
+  /// Problems the server can run with but the user should know about.
+  @$pb.TagNumber(2)
+  $pb.PbList<HealthWarning> get warnings => $_getList(1);
+}
+
+/// HealthWarning is one problem Health reports.
+class HealthWarning extends $pb.GeneratedMessage {
+  factory HealthWarning({
+    $core.String? id,
+    $core.String? message,
+    $0.Timestamp? since,
+  }) {
+    final result = HealthWarning._();
+    if (id != null) result.id = id;
+    if (message != null) result.message = message;
+    if (since != null) result.since = since;
+    return result;
+  }
+
+  HealthWarning._();
+
+  factory HealthWarning.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HealthWarning()..mergeFromBuffer(data, registry);
+  factory HealthWarning.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HealthWarning()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HealthWarning',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'flit.v1'),
+      createEmptyInstance: HealthWarning.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'message')
+    ..aOM<$0.Timestamp>(3, _omitFieldNames ? '' : 'since',
+        subBuilder: $0.Timestamp.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HealthWarning clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HealthWarning copyWith(void Function(HealthWarning) updates) =>
+      super.copyWith((message) => updates(message as HealthWarning))
+          as HealthWarning;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use HealthWarning() / HealthWarning.new instead')
+  static HealthWarning create() => HealthWarning._();
+  static $pb.GeneratedMessage $_createMessage() => HealthWarning._();
+  @$core.override
+  HealthWarning createEmptyInstance() => HealthWarning._();
+  @$core.pragma('dart2js:noInline')
+  static HealthWarning getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<HealthWarning>(
+          HealthWarning.$_createMessage);
+  static HealthWarning? _defaultInstance;
+
+  /// Stable id, e.g. "safety_check_self_test".
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  /// What is wrong and what it means, in a sentence or two.
+  @$pb.TagNumber(2)
+  $core.String get message => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set message($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMessage() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMessage() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $0.Timestamp get since => $_getN(2);
+  @$pb.TagNumber(3)
+  set since($0.Timestamp value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSince() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSince() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $0.Timestamp ensureSince() => $_ensure(2);
 }
 
 class CreatePairingCodeRequest extends $pb.GeneratedMessage {

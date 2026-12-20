@@ -136,7 +136,12 @@ response, so it includes every tool call and tool result in between.
   "finish_reason": "stop",
   "permission_checks": [
     {"tool_call_id": "c1", "command": "make build", "verdict": "safe", "reason": "builds the project",
-     "provider": "llama", "model": "qwen3-4b", "model_call_id": "msg_…"}
+     "provider": "llama", "model": "qwen3-4b", "model_call_id": "msg_…"},
+    {"tool_call_id": "c2", "command": "make test", "verdict": "ask", "reason": "would have cleared it: reversible 0.97, harmful 0.01",
+     "provider": "gomodel", "model": "openrouter/typesafe/jev-1.14", "model_call_id": "msg_…",
+     "protocol": "decisions", "mode": "shadow", "model_verdict": "safe",
+     "probabilities": {"reversible": 0.97, "harmful": 0.01},
+     "answered_by": "typesafe/jev-1.14-20261014", "rubric_version": "…", "input_tokens": 212, "cost": 0.00004}
   ],
   "ratings": [ … ]
 }
@@ -149,7 +154,30 @@ are that branch's whole conversation, as far as compaction left it.
 `permission_checks`
 are the safety check's verdicts (`safe`, `ask`, `block` or `error`) on the
 turn's shell commands; each one's model call is a separate `model_call`
-record with `task: "permission"`.
+record with `task: "permission"`. A check made by a subagent is listed in
+the turn that ran it, with `subagent_tool_call_id` set to the `agent` tool
+call that ran the subagent (`tool_call_id` is then the subagent's own).
+
+#### Permission check fields
+
+`tool_call_id`, `command`, `verdict`, `reason`, `provider`, `model` and
+`model_call_id` are on every check. The rest were added with
+[decision models](shell.md#decision-models); they are optional (left out
+when empty, and absent on checks recorded before they existed, which were
+all made by a prompted chat model), and adding them did not change
+`format_version`.
+
+| Field | Meaning |
+| --- | --- |
+| `protocol` | `chat` (a prompted chat model) or `decisions` (a decision model). |
+| `mode` | For `decisions`: `shadow` (`verdict` is always `ask`; see `model_verdict`) or `enforce`. |
+| `model_verdict` | What the check itself concluded (`safe`, `ask` or `block`). `verdict` is what happened; they differ in shadow mode, where you are asked whatever the check concluded. Left out when the check reached no verdict (it failed). |
+| `probabilities` | For `decisions`: each question's probability by name (`reversible`, `harmful`, `serves_task`). A question the model declined is missing here and listed in `refused`. |
+| `refused` | The questions the model declined to rate. |
+| `error_class` | Why the check failed, when `verdict` is `error`: `timeout`, `rate_limited`, `http`, `malformed`, `auth`, `unsupported`, or `error` when it named no class. |
+| `answered_by` | The model that answered, as its endpoint named it. It can differ from `model` (a gateway's upstream name, a dated snapshot, a failover). |
+| `rubric_version` | Identifies the questions' wording. Compare probabilities and verdicts only within one version. |
+| `input_tokens`, `cost` | Input tokens and cost over the check's requests, as the endpoint reported them (cost usually in USD; omitted when not reported). |
 
 ### `session`
 
@@ -167,9 +195,35 @@ ratings given without a reply have neither).
     {"id": "", "head_turn_id": "msg_…"},
     {"id": "br_…", "parent_id": "", "fork_seq": 41, "kind": "retry", "message_id": "msg_…",
      "head_turn_id": "msg_…", "head_branch_id": "br_…"}
-  ]
+  ],
+  "safety_check": {
+    "checks": 12, "cleared": 7, "asked": 3, "blocked": 0, "failed": 2,
+    "failures_by_class": {"timeout": 2},
+    "would_clear": 3, "would_block": 0,
+    "input_tokens": 2544, "cost": 0.00048
+  }
 }
 ```
+
+`safety_check` counts the session's safety checks: those of the session
+itself and of its subagents, every one in its log (not only those of the
+turns the export's filters kept). It is left out when the session had no
+check, and, like the per-check fields above, is optional and did not change
+`format_version`.
+
+| Field | Meaning |
+| --- | --- |
+| `checks` | All checks. |
+| `cleared` | Verdict `safe`: the command ran without asking. |
+| `asked` | Verdict `ask`: you were asked. Every check in shadow mode counts here. |
+| `blocked` | Verdict `block`: the command was refused. |
+| `failed` | Verdict `error`: the check didn't work (you were asked as if there were no check). |
+| `failures_by_class` | `failed` by `error_class` (`error` when the check named none). Left out when nothing failed. |
+| `would_clear`, `would_block` | Of the `asked` checks, those whose `model_verdict` was `safe` or `block`: what shadow mode would have done. Left out when zero. |
+| `input_tokens`, `cost` | Sums of the checks' own. Left out when zero. |
+
+`checks` is `cleared + asked + blocked + failed`, except that a check recorded
+without a verdict counts only in `checks`.
 
 ### Branches
 

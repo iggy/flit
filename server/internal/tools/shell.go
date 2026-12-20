@@ -42,8 +42,10 @@ var shellTool = Tool{
 
 		check := CheckShell(a.Command, Rules{Shell: env.Shell, Session: env.SessionAllowed, Yolo: env.Yolo})
 		var assessed string
-		if check.Decision == Ask && env.Assess != nil {
-			switch v := env.Assess(ctx, a.Command, dir); v.Verdict {
+		if skip, ok := check.SkipAssess(); ok && env.Assess != nil {
+			assessed = skip
+		} else if check.Decision == Ask && env.Assess != nil {
+			switch v := env.Assess(ctx, AssessRequest{Command: a.Command, Dir: dir, Background: a.Background}); v.Verdict {
 			case VerdictSafe:
 				check.Decision = Allow
 			case VerdictBlock:
@@ -128,7 +130,9 @@ var readOnlyShellTool = Tool{
 			return errorf("%v", err)
 		}
 		ro := true
-		check := CheckShell(a.Command, Rules{Shell: config.Shell{Deny: env.Shell.Deny, ReadOnly: &ro, Default: "deny"}})
+		check := CheckShell(a.Command, Rules{Shell: config.Shell{
+			Deny: env.Shell.Deny, DefaultDeny: env.Shell.DefaultDeny, DefaultDenyExcept: env.Shell.DefaultDenyExcept, ReadOnly: &ro, Default: "deny",
+		}})
 		if check.Decision != Allow {
 			return errorf("only read-only commands can run here (%s); use another command or report what you found", check.Reason)
 		}

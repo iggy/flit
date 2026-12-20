@@ -8,6 +8,7 @@ import 'package:flit/core/errors/gateway_error.dart';
 import 'package:flit/domain/models/flit_session.dart';
 import 'package:flit/presentation/common/middle_ellipsis_text.dart';
 import 'package:flit/presentation/flit/flit_crons.dart';
+import 'package:flit/presentation/flit/flit_health_warnings.dart';
 import 'package:flit/presentation/flit/flit_learn_sheet.dart';
 import 'package:flit/presentation/flit/flit_new_session.dart';
 import 'package:flit/presentation/flit/flit_projects.dart';
@@ -87,95 +88,105 @@ class FlitSessionsScreen extends ConsumerWidget {
         icon: const Icon(Icons.add),
         label: const Text('New session'),
       ),
-      body: RefreshIndicator(
-        onRefresh: () => ref.refresh(flitSessionsProvider.future),
-        child: sessions.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => ListView(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Could not load sessions: '
-                  '${error is GatewayException ? error.message : error}',
-                ),
-              ),
-            ],
-          ),
-          data: (list) => list.isEmpty
-              ? ListView(
-                  children: const <Widget>[
+      body: Column(
+        children: <Widget>[
+          const FlitHealthWarnings(),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => ref.refresh(flitSessionsProvider.future),
+              child: sessions.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (error, _) => ListView(
+                  children: <Widget>[
                     Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(24),
                       child: Text(
-                        'No sessions yet. Start one with New session.',
+                        'Could not load sessions: '
+                        '${error is GatewayException ? error.message : error}',
                       ),
                     ),
                   ],
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.only(bottom: 88),
-                  itemCount: list.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, i) {
-                    final s = list[i];
-                    return ListTile(
-                      title: Text(
-                        s.displayTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          FlitSessionStatusLine(status: s.status),
-                          Text(
-                            s.workingDir,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          MiddleEllipsisText(
-                            flitModelLabel(s.provider, s.model),
-                          ),
-                        ],
-                      ),
-                      isThreeLine: true,
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          if (s.isCronRun) ...<Widget>[
-                            FlitCronBadge(job: s.cronJob),
-                            const SizedBox(width: 4),
-                          ],
-                          FlitTaskStateChip(state: s.state),
-                          PopupMenuButton<String>(
-                            tooltip: 'Session actions',
-                            onSelected: (action) => action == 'learn'
-                                ? showFlitLearnSheet(context, s.id)
-                                : showMoveSessionDialog(context, ref, s),
-                            itemBuilder: (_) => const <PopupMenuEntry<String>>[
-                              PopupMenuItem<String>(
-                                value: 'move',
-                                child: Text('Move to project…'),
-                              ),
-                              PopupMenuItem<String>(
-                                value: 'learn',
-                                child: Text('Learn from this session'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      onTap: () async {
-                        await context.push('/flit/session/${s.id}');
-                        ref
-                          ..invalidate(flitSessionsProvider)
-                          ..invalidate(flitAllSessionsProvider);
-                      },
-                    );
-                  },
                 ),
-        ),
+                data: (list) => list.isEmpty
+                    ? ListView(
+                        children: const <Widget>[
+                          Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text(
+                              'No sessions yet. Start one with New session.',
+                            ),
+                          ),
+                        ],
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.only(bottom: 88),
+                        itemCount: list.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, i) {
+                          final s = list[i];
+                          return ListTile(
+                            title: Text(
+                              s.displayTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                FlitSessionStatusLine(status: s.status),
+                                Text(
+                                  s.workingDir,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                MiddleEllipsisText(
+                                  flitModelLabel(s.provider, s.model),
+                                ),
+                              ],
+                            ),
+                            isThreeLine: true,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                if (s.isCronRun) ...<Widget>[
+                                  FlitCronBadge(job: s.cronJob),
+                                  const SizedBox(width: 4),
+                                ],
+                                FlitTaskStateChip(state: s.state),
+                                PopupMenuButton<String>(
+                                  tooltip: 'Session actions',
+                                  onSelected: (action) => action == 'learn'
+                                      ? showFlitLearnSheet(context, s.id)
+                                      : showMoveSessionDialog(context, ref, s),
+                                  itemBuilder: (_) =>
+                                      const <PopupMenuEntry<String>>[
+                                        PopupMenuItem<String>(
+                                          value: 'move',
+                                          child: Text('Move to project…'),
+                                        ),
+                                        PopupMenuItem<String>(
+                                          value: 'learn',
+                                          child: Text(
+                                            'Learn from this session',
+                                          ),
+                                        ),
+                                      ],
+                                ),
+                              ],
+                            ),
+                            onTap: () async {
+                              await context.push('/flit/session/${s.id}');
+                              ref
+                                ..invalidate(flitSessionsProvider)
+                                ..invalidate(flitAllSessionsProvider);
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

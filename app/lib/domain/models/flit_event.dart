@@ -421,16 +421,90 @@ final class FlitPermissionCheck extends FlitEvent {
     this.reason = '',
     this.provider = '',
     this.model = '',
+    this.protocol = '',
+    this.mode = '',
+    this.modelVerdict,
+    this.probabilities = const <String, double>{},
+    this.refused = const <String>[],
+    this.errorClass = '',
+    this.answeredBy = '',
+    this.inputTokens = 0,
+    this.cost = 0,
     super.time,
     super.branchId,
   });
 
   final String toolCallId;
   final String command;
+
+  /// What happened: [FlitPermissionVerdict.safe] ran it, `ask` asked the
+  /// user, and so on. In shadow [mode] it is always `ask`; see
+  /// [modelVerdict].
   final FlitPermissionVerdict verdict;
   final String reason;
   final String provider;
   final String model;
+
+  /// How the check talked to its model: `chat` (a prompted chat model) or
+  /// `decisions` (a decision model). Empty on checks recorded before the
+  /// field existed (chat).
+  final String protocol;
+
+  /// For decisions: `shadow` (the user is asked whatever the check
+  /// concluded) or `enforce`. Empty otherwise.
+  final String mode;
+
+  /// What the check itself concluded, which differs from [verdict] in
+  /// shadow mode. Null when the server didn't say (older logs).
+  final FlitPermissionVerdict? modelVerdict;
+
+  /// For decisions: each question's probability by name (`reversible`,
+  /// `harmful`, `serves_task`). Refused questions are missing; see
+  /// [refused]. Empty for the chat protocol.
+  final Map<String, double> probabilities;
+
+  /// The questions the model refused to answer.
+  final List<String> refused;
+
+  /// Why the check failed (`timeout`, `rate_limited`, `http`, ...), or
+  /// `model_mismatch` when another model answered. Empty when it got a
+  /// usable answer.
+  final String errorClass;
+
+  /// The model that answered, as the endpoint named it.
+  final String answeredBy;
+
+  /// Input tokens and cost (as the endpoint reported it, 0 if not) over the
+  /// check's requests.
+  final int inputTokens;
+  final double cost;
+}
+
+/// The shell safety check isn't working, so the person is asked about every
+/// command it would have rated. Sent once per streak of failures, and at the
+/// start of a session's first turn while the check's self-test is failing.
+final class FlitSafetyCheckFailing extends FlitEvent {
+  const FlitSafetyCheckFailing({
+    required super.seq,
+    this.failures = 0,
+    this.errorClass = '',
+    this.message = '',
+    this.selfTest = false,
+    super.time,
+    super.branchId,
+  });
+
+  /// Failures in a row so far; 0 for a self-test notice.
+  final int failures;
+
+  /// The last failure's class (`timeout`, `auth`, ...; `wrong_answer` for the
+  /// self-test) and message.
+  final String errorClass;
+  final String message;
+
+  /// This is the self-test (run when the config loads) failing, not a
+  /// streak.
+  final bool selfTest;
 }
 
 /// A user message sent while a turn was running; it waits for the turn's

@@ -1652,6 +1652,15 @@ const Event$json = {
       '9': 0,
       '10': 'longTurn'
     },
+    {
+      '1': 'safety_check_failing',
+      '3': 59,
+      '4': 1,
+      '5': 11,
+      '6': '.flit.v1.SafetyCheckFailing',
+      '9': 0,
+      '10': 'safetyCheckFailing'
+    },
   ],
   '8': [
     {'1': 'payload'},
@@ -1720,7 +1729,9 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     '9iX25vdGljZV9kZWxpdmVyZWQYOCABKAsyGy5mbGl0LnYxLkpvYk5vdGljZURlbGl2ZXJlZEgA'
     'UhJqb2JOb3RpY2VEZWxpdmVyZWQSPwoOc3RhdHVzX3VwZGF0ZWQYOSABKAsyFi5mbGl0LnYxLl'
     'N0YXR1c1VwZGF0ZWRIAFINc3RhdHVzVXBkYXRlZBIwCglsb25nX3R1cm4YOiABKAsyES5mbGl0'
-    'LnYxLkxvbmdUdXJuSABSCGxvbmdUdXJuQgkKB3BheWxvYWQ=');
+    'LnYxLkxvbmdUdXJuSABSCGxvbmdUdXJuEk8KFHNhZmV0eV9jaGVja19mYWlsaW5nGDsgASgLMh'
+    'suZmxpdC52MS5TYWZldHlDaGVja0ZhaWxpbmdIAFISc2FmZXR5Q2hlY2tGYWlsaW5nQgkKB3Bh'
+    'eWxvYWQ=');
 
 @$core.Deprecated('Use messageStartedDescriptor instead')
 const MessageStarted$json = {
@@ -2243,7 +2254,42 @@ const PermissionCheck$json = {
     {'1': 'model', '3': 6, '4': 1, '5': 9, '10': 'model'},
     {'1': 'model_call_id', '3': 7, '4': 1, '5': 9, '10': 'modelCallId'},
     {'1': 'turn_id', '3': 8, '4': 1, '5': 9, '10': 'turnId'},
+    {'1': 'protocol', '3': 9, '4': 1, '5': 9, '10': 'protocol'},
+    {'1': 'mode', '3': 10, '4': 1, '5': 9, '10': 'mode'},
+    {
+      '1': 'model_verdict',
+      '3': 11,
+      '4': 1,
+      '5': 14,
+      '6': '.flit.v1.PermissionVerdict',
+      '10': 'modelVerdict'
+    },
+    {
+      '1': 'probabilities',
+      '3': 12,
+      '4': 3,
+      '5': 11,
+      '6': '.flit.v1.PermissionCheck.ProbabilitiesEntry',
+      '10': 'probabilities'
+    },
+    {'1': 'refused', '3': 13, '4': 3, '5': 9, '10': 'refused'},
+    {'1': 'error_class', '3': 14, '4': 1, '5': 9, '10': 'errorClass'},
+    {'1': 'answered_by', '3': 15, '4': 1, '5': 9, '10': 'answeredBy'},
+    {'1': 'rubric_version', '3': 16, '4': 1, '5': 9, '10': 'rubricVersion'},
+    {'1': 'input_tokens', '3': 17, '4': 1, '5': 3, '10': 'inputTokens'},
+    {'1': 'cost', '3': 18, '4': 1, '5': 1, '10': 'cost'},
   ],
+  '3': [PermissionCheck_ProbabilitiesEntry$json],
+};
+
+@$core.Deprecated('Use permissionCheckDescriptor instead')
+const PermissionCheck_ProbabilitiesEntry$json = {
+  '1': 'ProbabilitiesEntry',
+  '2': [
+    {'1': 'key', '3': 1, '4': 1, '5': 9, '10': 'key'},
+    {'1': 'value', '3': 2, '4': 1, '5': 1, '10': 'value'},
+  ],
+  '7': {'7': true},
 };
 
 /// Descriptor for `PermissionCheck`. Decode as a `google.protobuf.DescriptorProto`.
@@ -2252,7 +2298,32 @@ final $typed_data.Uint8List permissionCheckDescriptor = $convert.base64Decode(
     'NvbW1hbmQYAiABKAlSB2NvbW1hbmQSNAoHdmVyZGljdBgDIAEoDjIaLmZsaXQudjEuUGVybWlz'
     'c2lvblZlcmRpY3RSB3ZlcmRpY3QSFgoGcmVhc29uGAQgASgJUgZyZWFzb24SGgoIcHJvdmlkZX'
     'IYBSABKAlSCHByb3ZpZGVyEhQKBW1vZGVsGAYgASgJUgVtb2RlbBIiCg1tb2RlbF9jYWxsX2lk'
-    'GAcgASgJUgttb2RlbENhbGxJZBIXCgd0dXJuX2lkGAggASgJUgZ0dXJuSWQ=');
+    'GAcgASgJUgttb2RlbENhbGxJZBIXCgd0dXJuX2lkGAggASgJUgZ0dXJuSWQSGgoIcHJvdG9jb2'
+    'wYCSABKAlSCHByb3RvY29sEhIKBG1vZGUYCiABKAlSBG1vZGUSPwoNbW9kZWxfdmVyZGljdBgL'
+    'IAEoDjIaLmZsaXQudjEuUGVybWlzc2lvblZlcmRpY3RSDG1vZGVsVmVyZGljdBJRCg1wcm9iYW'
+    'JpbGl0aWVzGAwgAygLMisuZmxpdC52MS5QZXJtaXNzaW9uQ2hlY2suUHJvYmFiaWxpdGllc0Vu'
+    'dHJ5Ug1wcm9iYWJpbGl0aWVzEhgKB3JlZnVzZWQYDSADKAlSB3JlZnVzZWQSHwoLZXJyb3JfY2'
+    'xhc3MYDiABKAlSCmVycm9yQ2xhc3MSHwoLYW5zd2VyZWRfYnkYDyABKAlSCmFuc3dlcmVkQnkS'
+    'JQoOcnVicmljX3ZlcnNpb24YECABKAlSDXJ1YnJpY1ZlcnNpb24SIQoMaW5wdXRfdG9rZW5zGB'
+    'EgASgDUgtpbnB1dFRva2VucxISCgRjb3N0GBIgASgBUgRjb3N0GkAKElByb2JhYmlsaXRpZXNF'
+    'bnRyeRIQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoAVIFdmFsdWU6AjgB');
+
+@$core.Deprecated('Use safetyCheckFailingDescriptor instead')
+const SafetyCheckFailing$json = {
+  '1': 'SafetyCheckFailing',
+  '2': [
+    {'1': 'failures', '3': 1, '4': 1, '5': 5, '10': 'failures'},
+    {'1': 'error_class', '3': 2, '4': 1, '5': 9, '10': 'errorClass'},
+    {'1': 'message', '3': 3, '4': 1, '5': 9, '10': 'message'},
+    {'1': 'self_test', '3': 4, '4': 1, '5': 8, '10': 'selfTest'},
+  ],
+};
+
+/// Descriptor for `SafetyCheckFailing`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List safetyCheckFailingDescriptor = $convert.base64Decode(
+    'ChJTYWZldHlDaGVja0ZhaWxpbmcSGgoIZmFpbHVyZXMYASABKAVSCGZhaWx1cmVzEh8KC2Vycm'
+    '9yX2NsYXNzGAIgASgJUgplcnJvckNsYXNzEhgKB21lc3NhZ2UYAyABKAlSB21lc3NhZ2USGwoJ'
+    'c2VsZl90ZXN0GAQgASgIUghzZWxmVGVzdA==');
 
 @$core.Deprecated('Use modelCallStartedDescriptor instead')
 const ModelCallStarted$json = {
@@ -3245,6 +3316,8 @@ const $core.Map<$core.String, $core.Map<$core.String, $core.dynamic>>
   '.flit.v1.SessionMoved': SessionMoved$json,
   '.flit.v1.YoloChanged': YoloChanged$json,
   '.flit.v1.PermissionCheck': PermissionCheck$json,
+  '.flit.v1.PermissionCheck.ProbabilitiesEntry':
+      PermissionCheck_ProbabilitiesEntry$json,
   '.flit.v1.ModelCallStarted': ModelCallStarted$json,
   '.flit.v1.PromptProgress': PromptProgress$json,
   '.flit.v1.ModelCallEnded': ModelCallEnded$json,
@@ -3278,6 +3351,7 @@ const $core.Map<$core.String, $core.Map<$core.String, $core.dynamic>>
   '.flit.v1.JobNoticeDelivered': JobNoticeDelivered$json,
   '.flit.v1.StatusUpdated': StatusUpdated$json,
   '.flit.v1.LongTurn': LongTurn$json,
+  '.flit.v1.SafetyCheckFailing': SafetyCheckFailing$json,
   '.flit.v1.SendRequest': SendRequest$json,
   '.flit.v1.SendResponse': SendResponse$json,
   '.flit.v1.EditQueuedMessageRequest': EditQueuedMessageRequest$json,

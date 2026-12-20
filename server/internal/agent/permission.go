@@ -36,7 +36,7 @@ Answer with only a JSON object, no other text: {"verdict": "safe" | "ask" | "blo
 // assessor returns the safety check for shell commands in this turn, or
 // nil when no permission model is configured. appendEv records each
 // check (a subagent's go in its own events).
-func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendEv func(*flitv1.Event) error) func(context.Context, string, string) tools.Assessment {
+func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendEv func(*flitv1.Event) error) func(context.Context, tools.AssessRequest) tools.Assessment {
 	task, ok := cfg.Task("permission")
 	if !ok {
 		return nil
@@ -45,7 +45,11 @@ func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendE
 	if !ok {
 		return nil
 	}
-	return func(ctx context.Context, command, dir string) tools.Assessment {
+	if task.Decisions() {
+		return s.decisionAssessor(task, provider, turnID, toolCallID, appendEv)
+	}
+	return func(ctx context.Context, q tools.AssessRequest) tools.Assessment {
+		command, dir := q.Command, q.Dir
 		info := s.snapshot()
 		ctx, cancel := context.WithTimeout(ctx, permissionTimeout)
 		defer cancel()
@@ -60,23 +64,38 @@ func (s *session) assessor(cfg config.Config, turnID, toolCallID string, appendE
 		}
 
 		a := tools.Assessment{Verdict: tools.VerdictError}
+		var failure *checkFailure
 		switch {
 		case err != nil:
 			a.Reason = "the safety check failed: " + err.Error()
+			if ctx.Err() == nil {
+				failure = &checkFailure{class: "error", message: err.Error()}
+			}
 		default:
-			a = parseVerdict(res.Text)
+			if a = parseVerdict(res.Text); a.Verdict == tools.VerdictError {
+				failure = &checkFailure{class: "malformed", message: a.Reason}
+			}
 		}
 		callID := newID("msg")
 		s.recordTaskCall(info, turnID, callID, "permission", task, req, res, err)
 		check := &flitv1.PermissionCheck{
 			ToolCallId: toolCallID, Command: command, Verdict: verdictProto(a.Verdict), Reason: a.Reason,
 			Provider: task.Provider, Model: task.Model, ModelCallId: callID, TurnId: turnID,
+			Protocol: config.ProtocolChat, ModelVerdict: verdictProto(a.Verdict),
+		}
+		if failure != nil {
+			check.ErrorClass = failure.class
+			s.m.log.Warn("safety check failed", "session", info.ID, "class", failure.class, "provider", task.Provider, "model", task.Model, "err", failure.message)
+		}
+		if res != nil && res.Usage != nil {
+			check.InputTokens = res.Usage.PromptTokens
 		}
 		if err := appendEv(&flitv1.Event{Payload: &flitv1.Event_PermissionCheck{PermissionCheck: check}}); err != nil {
 			s.m.log.Error("could not record permission check", "session", info.ID, "err", err)
 			// Not in the log, so it must not take effect.
 			return tools.Assessment{Verdict: tools.VerdictError, Reason: "the safety check could not be recorded"}
 		}
+		s.noteCheck(failure)
 		return a
 	}
 }

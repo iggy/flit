@@ -45,6 +45,7 @@ var (
 // marking the session idle happen together, so a client that sees the turn
 // end can Send right away.
 func (s *session) runTurn(ctx context.Context, turnID string) {
+	s.noteSelfTest()
 	e, err := s.loop(ctx, turnID)
 	if err != nil {
 		s.m.log.Error("turn failed", "session", s.info.ID, "err", err)

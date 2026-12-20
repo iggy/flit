@@ -70,7 +70,18 @@ final class FlitChatState {
 
 /// Whether [e] is worth a local notification: new to this client (after
 /// [lastSeq]) and recent, so replaying an old log on attach stays quiet.
-bool notifyLongTurn(FlitLongTurn e, int lastSeq, DateTime now) {
+bool notifyLongTurn(FlitLongTurn e, int lastSeq, DateTime now) =>
+    _isFresh(e, lastSeq, now);
+
+/// Whether [e] is worth a local notification; the same rule as
+/// [notifyLongTurn].
+bool notifySafetyCheckFailing(
+  FlitSafetyCheckFailing e,
+  int lastSeq,
+  DateTime now,
+) => _isFresh(e, lastSeq, now);
+
+bool _isFresh(FlitEvent e, int lastSeq, DateTime now) {
   final at = e.time;
   return e.seq > lastSeq &&
       at != null &&
@@ -143,6 +154,10 @@ class FlitChatNotifier extends Notifier<FlitChatState> {
         notifyLongTurn(event, state.fold.lastSeq, DateTime.now())) {
       unawaited(_showLongTurn(event));
     }
+    if (event is FlitSafetyCheckFailing &&
+        notifySafetyCheckFailing(event, state.fold.lastSeq, DateTime.now())) {
+      unawaited(_showSafetyCheckFailing(event));
+    }
     if (event is FlitPromptRequested &&
         notifyPrompt(event, state.fold.lastSeq, DateTime.now())) {
       unawaited(_showPrompt(event));
@@ -191,6 +206,19 @@ class FlitChatNotifier extends Notifier<FlitChatState> {
           id: notificationIdFor('long-turn:$sessionId:${event.seq}'),
           title: 'Long turn',
           body: notificationBody(longTurnText(event)),
+        );
+  }
+
+  Future<void> _showSafetyCheckFailing(FlitSafetyCheckFailing event) async {
+    if (!ref.read(notificationsEnabledProvider)) {
+      return;
+    }
+    await ref
+        .read(notificationServiceProvider)
+        .show(
+          id: notificationIdFor('safety-check:$sessionId:${event.seq}'),
+          title: 'Safety check failing',
+          body: notificationBody(safetyCheckFailingText(event)),
         );
   }
 

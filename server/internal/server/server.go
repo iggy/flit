@@ -69,6 +69,7 @@ func NewHandler(adminToken string, d Deps) http.Handler {
 	sys := &system.Service{Devices: d.Devices, Config: d.Config}
 	if d.Sessions != nil {
 		sys.Debug = d.Sessions.Debug
+		sys.Warnings = d.Sessions.SafetyWarnings
 	}
 	flitv1connect.RegisterSystemServiceHandler(server, sys)
 	connecthttp.Mount(mux, server, connecthttp.WithReadMaxBytes(0))

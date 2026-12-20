@@ -302,6 +302,9 @@ func (j *Job) check(now time.Time) error {
 	if j.Model.Provider == "" && j.Model.Effort != "" {
 		return errors.New("model: effort needs a provider and model")
 	}
+	if j.Model.PermissionOnly() {
+		return errors.New("model: protocol, mode, approve_at, block_at and include_task only apply to agent.tasks.permission")
+	}
 	j.Precheck = strings.TrimSpace(j.Precheck)
 	if j.Precheck == "" && (j.PrecheckTimeout != nil || j.PrecheckRecord) {
 		return errors.New("precheck_timeout and precheck_record need a precheck command")

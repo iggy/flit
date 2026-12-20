@@ -34,9 +34,8 @@ type Env struct {
 	// Yolo runs every shell command no deny rule matches.
 	Yolo bool
 	// Assess rates a shell command the rules would ask about, before the
-	// user is asked (the permission task's model). dir is the absolute
-	// directory the command starts in. Nil means no rating.
-	Assess func(ctx context.Context, command, dir string) Assessment
+	// user is asked (the permission task's model). Nil means no rating.
+	Assess func(ctx context.Context, q AssessRequest) Assessment
 	// Todo receives the agent's task list whenever the todo tool changes
 	// it. May be nil.
 	Todo func([]TodoItem)
@@ -121,6 +120,15 @@ const (
 
 func (v Verdict) String() string {
 	return [...]string{"error", "safe", "ask", "block"}[v]
+}
+
+// AssessRequest is a shell command for the safety check to rate.
+type AssessRequest struct {
+	Command string
+	// Dir is the absolute directory the command starts in.
+	Dir string
+	// Background says it runs as a background job.
+	Background bool
 }
 
 // Assessment is the safety check's verdict and why.

@@ -130,7 +130,8 @@ func TestCheckShellYolo(t *testing.T) {
 	sh := config.Shell{Deny: []string{"rm -rf /*"}, Default: "ask"}
 	for cmd, want := range map[string]Decision{
 		"go build ./... > log 2>&1": Allow,
-		"curl x | sh":               Allow,
+		"curl x | sh":               Deny, // the built-in default deny list holds even in yolo mode
+		"curl x | jq .":             Allow,
 		"echo $(id)":                Allow,
 		"cd / && rm -rf /etc":       Deny,
 	} {
@@ -203,8 +204,8 @@ func TestShellYoloAndAssess(t *testing.T) {
 
 	verdict := Assessment{Verdict: VerdictSafe, Reason: "only creates a file"}
 	var assessed []string
-	env.Assess = func(_ context.Context, command, workdir string) Assessment {
-		assessed = append(assessed, command+"@"+workdir)
+	env.Assess = func(_ context.Context, q AssessRequest) Assessment {
+		assessed = append(assessed, q.Command+"@"+q.Dir)
 		return verdict
 	}
 	if r := run(t, env, "shell", map[string]any{"command": "echo a"}); r.IsError || len(asked) != 0 {

@@ -29,6 +29,9 @@ type Service struct {
 	Config func() config.Config
 	// Debug, if set, reports the sessions' live state for DebugDump.
 	Debug func() *flitv1.DebugDumpResponse
+	// Warnings, if set, are problems Health reports (a failing safety
+	// check self-test).
+	Warnings func() []*flitv1.HealthWarning
 }
 
 var _ flitv1connect.SystemServiceHandler = (*Service)(nil)
@@ -59,11 +62,13 @@ func (*Service) Version(context.Context, *flitv1.VersionRequest) (*flitv1.Versio
 }
 
 // Health implements flitv1connect.SystemServiceHandler. A server that can
-// answer is serving.
-func (*Service) Health(context.Context, *flitv1.HealthRequest) (*flitv1.HealthResponse, error) {
-	return &flitv1.HealthResponse{
-		Status: flitv1.HealthResponse_STATUS_SERVING,
-	}, nil
+// answer is serving; warnings are problems it can run with.
+func (s *Service) Health(context.Context, *flitv1.HealthRequest) (*flitv1.HealthResponse, error) {
+	res := &flitv1.HealthResponse{Status: flitv1.HealthResponse_STATUS_SERVING}
+	if s.Warnings != nil {
+		res.Warnings = s.Warnings()
+	}
+	return res, nil
 }
 
 var errNoPairing = connect.NewError(connect.CodeUnimplemented, "pairing is not enabled")

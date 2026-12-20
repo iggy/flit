@@ -480,6 +480,124 @@ type TaskModel struct {
 	// (chat_template_kwargs enable_thinking=false) and is ignored by other
 	// providers.
 	Effort string `yaml:"effort"`
+	// Protocol is how the permission task talks to its model: "chat"
+	// (default: a prompted chat model) or "decisions" (an OpenAI-style
+	// Decisions endpoint, POST {base_url}/decisions; see docs/shell.md). Only
+	// for the permission task.
+	Protocol string `yaml:"protocol"`
+	// Mode, for protocol decisions: "shadow" (default) records what the
+	// check would have done but still asks the user; "enforce" acts on it.
+	Mode string `yaml:"mode"`
+	// ApproveAt and BlockAt, for protocol decisions, are the probability
+	// thresholds: a command is safe when "reversible" is at least ApproveAt
+	// (and "harmful" below 1-ApproveAt), refused when "harmful" is at least
+	// BlockAt. Required with protocol decisions; a value only means
+	// something for one model.
+	ApproveAt *float64 `yaml:"approve_at"`
+	BlockAt   *float64 `yaml:"block_at"`
+	// IncludeTask, for protocol decisions, also sends the user's latest
+	// message to the model, to ask whether the command serves it. It goes to
+	// the model's provider. Never used in cron or webhook runs. Default
+	// false.
+	IncludeTask *bool `yaml:"include_task"`
+}
+
+// The permission task's protocols and modes.
+const (
+	ProtocolChat      = "chat"
+	ProtocolDecisions = "decisions"
+	ModeShadow        = "shadow"
+	ModeEnforce       = "enforce"
+)
+
+// Decisions reports whether the task uses a Decisions endpoint instead of a
+// chat model.
+func (t TaskModel) Decisions() bool { return t.Protocol == ProtocolDecisions }
+
+// Enforce reports whether a decisions verdict is acted on (mode enforce)
+// rather than only recorded (shadow).
+func (t TaskModel) Enforce() bool { return t.Mode == ModeEnforce }
+
+// TaskIncluded reports whether the user's latest message is sent to the
+// model too (include_task).
+func (t TaskModel) TaskIncluded() bool { return t.IncludeTask != nil && *t.IncludeTask }
+
+// Thresholds returns approve_at and block_at (0 when not set).
+func (t TaskModel) Thresholds() (approveAt, blockAt float64) {
+	if t.ApproveAt != nil {
+		approveAt = *t.ApproveAt
+	}
+	if t.BlockAt != nil {
+		blockAt = *t.BlockAt
+	}
+	return approveAt, blockAt
+}
+
+// PermissionOnly reports whether t sets anything only the permission task
+// may (protocol, mode, approve_at, block_at, include_task), for files that
+// reuse TaskModel to pick a model (cron jobs, webhooks).
+func (t TaskModel) PermissionOnly() bool {
+	return t.Protocol != "" || t.Mode != "" || t.ApproveAt != nil || t.BlockAt != nil || t.IncludeTask != nil
+}
+
+// validate checks the decision-model settings of the named task.
+func (t TaskModel) validate(task string) error {
+	if task != "permission" {
+		for _, f := range []struct {
+			key string
+			set bool
+		}{
+			{"protocol", t.Protocol != ""},
+			{"mode", t.Mode != ""},
+			{"approve_at", t.ApproveAt != nil},
+			{"block_at", t.BlockAt != nil},
+			{"include_task", t.IncludeTask != nil},
+		} {
+			if f.set {
+				return fmt.Errorf("agent.tasks.%s.%s: only the permission task has protocol, mode, approve_at, block_at and include_task", task, f.key)
+			}
+		}
+		return nil
+	}
+	switch t.Protocol {
+	case "", ProtocolChat:
+		for _, f := range []struct {
+			key string
+			set bool
+		}{
+			{"mode", t.Mode != ""},
+			{"approve_at", t.ApproveAt != nil},
+			{"block_at", t.BlockAt != nil},
+			{"include_task", t.IncludeTask != nil},
+		} {
+			if f.set {
+				return fmt.Errorf("agent.tasks.permission.%s needs protocol: decisions", f.key)
+			}
+		}
+	case ProtocolDecisions:
+		if t.Effort != "" {
+			return errors.New("agent.tasks.permission.effort doesn't apply with protocol: decisions")
+		}
+		for _, f := range []struct {
+			key string
+			v   *float64
+		}{{"approve_at", t.ApproveAt}, {"block_at", t.BlockAt}} {
+			switch {
+			case f.v == nil:
+				return fmt.Errorf("agent.tasks.permission.%s is required with protocol: decisions (it only means something for one model, so there is no default)", f.key)
+			case !(*f.v > 0 && *f.v <= 1):
+				return fmt.Errorf("agent.tasks.permission.%s %v must be above 0 and at most 1", f.key, *f.v)
+			}
+		}
+		switch t.Mode {
+		case "", ModeShadow, ModeEnforce:
+		default:
+			return fmt.Errorf("agent.tasks.permission.mode %q: want shadow or enforce", t.Mode)
+		}
+	default:
+		return fmt.Errorf("agent.tasks.permission.protocol %q: want chat or decisions", t.Protocol)
+	}
+	return nil
 }
 
 // Task returns the model configured for task, if it names a provider and
@@ -610,6 +728,17 @@ type Shell struct {
 	// ReadOnly allows flit's built-in list of read-only commands (ls, cat,
 	// grep, git status, ...; see docs/shell.md). Default true.
 	ReadOnly *bool `yaml:"read_only"`
+	// DefaultDeny switches flit's built-in deny list (sudo, rm -rf /,
+	// curl | sh, force pushes, ...; see docs/shell.md) on or off. It applies
+	// in addition to Deny, even in yolo mode. Default true.
+	DefaultDeny *bool `yaml:"default_deny"`
+	// DefaultDenyExcept turns off single entries of the built-in deny list
+	// by id (e.g. find-root).
+	DefaultDenyExcept []string `yaml:"default_deny_except"`
+	// AlwaysAsk are command patterns (like Deny) that are never sent to the
+	// safety check model: they are asked about unless allowed. flit's
+	// built-in list (git reset --hard, git clean -f, ...) always applies too.
+	AlwaysAsk []string `yaml:"always_ask"`
 	// Default is what happens to commands nothing allows: "ask" (prompt
 	// the user), "allow" or "deny".
 	Default string `yaml:"default"`
@@ -644,6 +773,14 @@ func (s Shell) JobLimit() int {
 
 // ReadOnlyEnabled reports whether the built-in read-only list applies.
 func (s Shell) ReadOnlyEnabled() bool { return s.ReadOnly == nil || *s.ReadOnly }
+
+// DefaultDenyEnabled reports whether the built-in deny list applies.
+func (s Shell) DefaultDenyEnabled() bool { return s.DefaultDeny == nil || *s.DefaultDeny }
+
+// DefaultDenyIDs are the ids of the entries of the built-in deny list, the
+// ones shell.default_deny_except may name. The matchers live in
+// internal/tools and must use exactly these ids.
+var DefaultDenyIDs = []string{"sudo", "rm-root", "pipe-to-shell", "force-push", "chmod-root", "fork-bomb", "publish", "credentials", "find-root"}
 
 // Concurrency returns how many requests to model on provider may be in
 // flight at once: the model's limit if it sets one, else the provider's;
@@ -747,14 +884,17 @@ func Default() Config {
 			Subagents: Subagents{Enabled: ptr(true), LongTurnSteps: 20},
 		},
 		Shell: Shell{
-			Timeout:         2 * time.Minute,
-			MaxTimeout:      30 * time.Minute,
-			Allow:           []string{},
-			Deny:            []string{},
-			ReadOnly:        ptr(true),
-			BackgroundAfter: ptr(time.Minute),
-			MaxJobs:         ptr(4),
-			Default:         "ask",
+			Timeout:           2 * time.Minute,
+			MaxTimeout:        30 * time.Minute,
+			Allow:             []string{},
+			Deny:              []string{},
+			ReadOnly:          ptr(true),
+			DefaultDeny:       ptr(true),
+			DefaultDenyExcept: []string{},
+			AlwaysAsk:         []string{},
+			BackgroundAfter:   ptr(time.Minute),
+			MaxJobs:           ptr(4),
+			Default:           "ask",
 		},
 	}
 }
@@ -838,6 +978,10 @@ func (c *Config) fillDefaults() {
 	}
 	if c.Shell.BackgroundAfter == nil {
 		c.Shell.BackgroundAfter = d.Shell.BackgroundAfter
+	}
+	if t, ok := c.Agent.Tasks["permission"]; ok && t.Decisions() && t.Mode == "" {
+		t.Mode = ModeShadow
+		c.Agent.Tasks["permission"] = t
 	}
 	if c.Shell.MaxJobs == nil {
 		c.Shell.MaxJobs = d.Shell.MaxJobs
@@ -977,6 +1121,9 @@ func (c Config) Validate() error {
 		if t.Provider != "" && !seen[t.Provider] {
 			return fmt.Errorf("agent.tasks.%s.provider %q is not in providers", task, t.Provider)
 		}
+		if err := t.validate(task); err != nil {
+			return err
+		}
 	}
 	if c.Agent.LongTurnSteps < 0 || c.Agent.ToolOutputMaxBytes < 0 || c.Agent.ToolOutputMaxLines < 0 ||
 		c.Agent.ModelFirstTokenTimeout < 0 || c.Agent.ModelStallTimeout < 0 {
@@ -1048,9 +1195,14 @@ func (c Config) Validate() error {
 			return fmt.Errorf("notify.ntfy_headers: %q is not a valid header name", k)
 		}
 	}
-	for _, pat := range append(append([]string{}, c.Shell.Allow...), c.Shell.Deny...) {
+	for _, pat := range slices.Concat(c.Shell.Allow, c.Shell.Deny, c.Shell.AlwaysAsk) {
 		if strings.TrimSpace(pat) == "" {
-			return errors.New("shell: empty pattern in allow/deny")
+			return errors.New("shell: empty pattern in allow/deny/always_ask")
+		}
+	}
+	for _, id := range c.Shell.DefaultDenyExcept {
+		if !slices.Contains(DefaultDenyIDs, id) {
+			return fmt.Errorf("shell.default_deny_except: unknown id %q: want one of %s", id, strings.Join(DefaultDenyIDs, ", "))
 		}
 	}
 	return nil
@@ -1307,6 +1459,19 @@ agent:
   #   chat:       {provider: local, model: qwen3-coder, effort: medium}
   #   cron:       {provider: local, model: qwen3-4b, effort: off}
   #   permission: {provider: local, model: qwen3-4b, effort: off}
+  # permission can instead use a Decisions endpoint (POST {base_url}/decisions;
+  # see docs/shell.md). approve_at and block_at are required: a value only
+  # means something for one model. mode shadow (the default) records what the
+  # check would have done but still asks you; enforce acts on it. include_task
+  # also sends your latest message to the model's provider. No effort here.
+  #   permission:
+  #     provider: gomodel
+  #     model: openrouter/typesafe/jev-1.14
+  #     protocol: decisions
+  #     mode: shadow
+  #     approve_at: 0.9
+  #     block_at: 0.9
+  #     include_task: false
   #   compaction: {provider: local, model: qwen3-4b, effort: off}
   #   explore:    {provider: local, model: qwen3-4b, effort: low}
   #   learning:   {provider: local, model: qwen3-coder, effort: off}
@@ -1412,6 +1577,16 @@ shell:
   # grep, rg, find (without -exec/-delete), git status/log/diff/show/branch
   # and more (see docs/shell.md).
   read_only: true
+  # flit's built-in deny list (sudo, rm -rf /, curl | sh, force pushes, find /
+  # and more; see docs/shell.md) applies in addition to deny, even in yolo
+  # mode. false turns all of it off; default_deny_except drops single entries
+  # by id, e.g. [find-root].
+  default_deny: true
+  default_deny_except: []
+  # Patterns like deny that are never sent to the safety check model: they
+  # are asked about unless allowed. flit's built-in list (git reset --hard,
+  # git clean -f, ...) always applies too.
+  always_ask: []
   # For commands nothing allows: ask, allow or deny.
   default: ask
   # Start new sessions in yolo mode: run everything except deny matches.

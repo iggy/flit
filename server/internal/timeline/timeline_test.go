@@ -175,3 +175,27 @@ func TestTimelineCompaction(t *testing.T) {
 		}
 	}
 }
+
+func TestTimelineSafetyCheckFailing(t *testing.T) {
+	l := &log{t0: time.Date(2026, 12, 3, 9, 0, 0, 0, time.Local)}
+	l.add(0, &flitv1.Event{Payload: &flitv1.Event_SafetyCheckFailing{SafetyCheckFailing: &flitv1.SafetyCheckFailing{
+		SelfTest: true, ErrorClass: "auth", Message: "401 invalid key",
+	}}})
+	l.add(time.Second, &flitv1.Event{Payload: &flitv1.Event_SafetyCheckFailing{SafetyCheckFailing: &flitv1.SafetyCheckFailing{
+		Failures: 3, ErrorClass: "timeout", Message: "timeout after 8s",
+	}}})
+	l.add(2*time.Second, &flitv1.Event{Payload: &flitv1.Event_SafetyCheckFailing{SafetyCheckFailing: &flitv1.SafetyCheckFailing{Failures: 1}}})
+	var b strings.Builder
+	if err := Write(&b, store.Session{ID: "s1"}, l.evs, l.t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"safety check self-test failing (auth): 401 invalid key",
+		"safety check failing: 3 in a row (timeout): timeout after 8s",
+		"safety check failing: 1 in a row\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, b.String())
+		}
+	}
+}
