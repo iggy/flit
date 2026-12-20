@@ -106,7 +106,9 @@ func taskInput(command, message string) string {
 // DecisionQuestions are the questions the safety check asks about every
 // command, for evaluating decision models (cmd/permeval) against exactly
 // what flit asks.
-func DecisionQuestions() []decision.Question { return append([]decision.Question(nil), commandQuestions...) }
+func DecisionQuestions() []decision.Question {
+	return append([]decision.Question(nil), commandQuestions...)
+}
 
 // DecisionRubricVersion identifies DecisionQuestions' wording.
 func DecisionRubricVersion() string { return rubricVersion(commandQuestions) }
