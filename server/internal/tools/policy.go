@@ -228,11 +228,12 @@ type segment struct {
 }
 
 // arg is one argument after quote removal. lit is false when its value is
-// only known when the command runs (it expands a variable or an unquoted
-// glob).
+// only known when the command runs (it expands a variable, an unquoted glob
+// or braces). lead is true when it starts with such an expansion, split when
+// it may become several arguments.
 type arg struct {
-	val string
-	lit bool
+	val              string
+	lit, lead, split bool
 	// raw is the word with quotes removed but expansions kept as written
 	// ($HOME, $X); see pathText.
 	raw string
@@ -264,8 +265,11 @@ type parsed struct {
 }
 
 // dangerousEnv are variables that change what a command runs or loads, so
-// FOO=bar prefixes setting them are never auto-allowed.
-var dangerousEnv = regexp.MustCompile(`^(PATH|IFS|ENV|BASH_ENV|PS4|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|PAGER|EDITOR|VISUAL|LESSOPEN|LESSCLOSE|PERL5OPT|PYTHONSTARTUP|NODE_OPTIONS|(LD|DYLD|GIT)_.*)$`)
+// FOO=bar prefixes setting them are never auto-allowed. RANDOM and the rest
+// of its line are bash integers: it evaluates what they are set to.
+var dangerousEnv = regexp.MustCompile(`^(PATH|IFS|ENV|BASH_.*|PS4|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|` +
+	`RANDOM|SRANDOM|SECONDS|OPTIND|HISTCMD|LINENO|` +
+	`PAGER|EDITOR|VISUAL|LESSOPEN|LESSCLOSE|PERL5OPT|PYTHONSTARTUP|NODE_OPTIONS|(LD|DYLD|GIT)_.*)$`)
 
 func parseShell(src string) parsed {
 	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(src), "")
@@ -284,6 +288,11 @@ func parseShell(src string) parsed {
 			unsafe("uses command substitution")
 		case *syntax.ProcSubst:
 			unsafe("uses process substitution")
+		case *syntax.ArithmExp, *syntax.ArithmCmd, *syntax.CStyleLoop, *syntax.Assign, *syntax.ArrayElem,
+			*syntax.ParamExp, *syntax.BinaryTest, *syntax.UnaryTest:
+			if evaluates(n) {
+				unsafe("uses a bash expression that can run code held in a variable or string")
+			}
 		case *syntax.Redirect:
 			if !safeRedirect(n) {
 				unsafe(fmt.Sprintf("redirects output to a file (%s)", n.Op))
@@ -370,14 +379,17 @@ func parseShell(src string) parsed {
 			stmts(c.Cond, true)
 			stmts(c.Do, true)
 		case *syntax.ForClause:
+			if it, ok := c.Loop.(*syntax.WordIter); ok && dangerousEnv.MatchString(it.Name.Value) {
+				unsafe("sets an environment variable that changes what runs")
+			}
 			stmts(c.Do, true)
 		case *syntax.TimeClause:
 			if c.Stmt != nil {
 				stmts([]*syntax.Stmt{c.Stmt}, masked)
 			}
 		case *syntax.TestClause, *syntax.ArithmCmd:
-			// [[ ... ]] and (( ... )) only compute; substitutions inside
-			// were caught above.
+			// [[ ... ]] and (( ... )) only compute; substitutions and
+			// evaluated strings inside were caught above.
 		case *syntax.FuncDecl:
 			unsafe("defines a function")
 		case *syntax.DeclClause:
@@ -397,6 +409,80 @@ func parseShell(src string) parsed {
 	return p
 }
 
+// evaluates reports whether bash may run code hidden in a value n uses.
+// Bash evaluates the operands of arithmetic (and array subscripts, substring
+// offsets, [[ -eq ]], ...) recursively, and runs a $(...) it finds in a
+// subscript on the way: x='a[$(cmd)]'; echo $((x)) runs cmd. So only
+// numbers are safe there.
+func evaluates(n syntax.Node) bool {
+	switch n := n.(type) {
+	case *syntax.ArithmExp:
+		return !numeric(n.X)
+	case *syntax.ArithmCmd:
+		return !numeric(n.X)
+	case *syntax.CStyleLoop:
+		return !numeric(n.Init) || !numeric(n.Cond) || !numeric(n.Post)
+	case *syntax.Assign:
+		return !numeric(n.Index)
+	case *syntax.ArrayElem:
+		return !numeric(n.Index)
+	case *syntax.ParamExp:
+		if n.Excl { // ${!x}
+			return true
+		}
+		if w, ok := n.Index.(*syntax.Word); !ok || w.Lit() != "@" && w.Lit() != "*" {
+			if !numeric(n.Index) {
+				return true
+			}
+		}
+		if n.Slice != nil && (!numeric(n.Slice.Offset) || !numeric(n.Slice.Length)) {
+			return true
+		}
+		return n.Exp != nil && n.Exp.Op == syntax.OtherParamOps // ${x@P}
+	case *syntax.BinaryTest:
+		switch n.Op {
+		case syntax.TsEql, syntax.TsNeq, syntax.TsLeq, syntax.TsGeq, syntax.TsLss, syntax.TsGtr:
+			return !numeric(n.X) || !numeric(n.Y)
+		}
+	case *syntax.UnaryTest:
+		if n.Op == syntax.TsVarSet || n.Op == syntax.TsRefVar {
+			w, ok := n.X.(*syntax.Word)
+			return !ok || !shellName.MatchString(w.Lit())
+		}
+	}
+	return false
+}
+
+var number = regexp.MustCompile(`^-?(0[xX][0-9a-fA-F]+|[0-9]+(#[0-9a-zA-Z]+)?)$`)
+
+// numeric reports whether every operand in n, which may be nil, is a number
+// or a parameter that always holds one ($?, $#, ${#x}).
+func numeric(n syntax.Node) bool {
+	if n == nil {
+		return true
+	}
+	ok := true
+	syntax.Walk(n, func(n syntax.Node) bool {
+		w, isWord := n.(*syntax.Word)
+		if !isWord {
+			return true
+		}
+		if v := wordValue(w); !v.lit || !number.MatchString(v.val) {
+			ok = ok && len(w.Parts) == 1 && numericParam(w.Parts[0])
+		}
+		return false
+	})
+	return ok
+}
+
+func numericParam(part syntax.WordPart) bool {
+	p, ok := part.(*syntax.ParamExp)
+	if !ok || p.Param == nil || p.Excl || p.Exp != nil || p.Slice != nil || p.Repl != nil {
+		return false
+	}
+	return p.Length || slices.Contains([]string{"?", "#", "$", "!"}, p.Param.Value)
+}
+
 // safeRedirect reports whether r only reads, duplicates a descriptor or
 // discards output: <file, here-documents, 2>&1, >/dev/null.
 func safeRedirect(r *syntax.Redirect) bool {
@@ -405,7 +491,10 @@ func safeRedirect(r *syntax.Redirect) bool {
 		target = wordValue(r.Word)
 	}
 	switch r.Op {
-	case syntax.RdrIn, syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc:
+	case syntax.RdrIn:
+		// Bash opens a network connection for these, even to read.
+		return target.lit && !strings.HasPrefix(target.val, "/dev/tcp/") && !strings.HasPrefix(target.val, "/dev/udp/")
+	case syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc:
 		return true
 	case syntax.DplIn, syntax.DplOut:
 		// >&2, 2>&1, >&-; but >&file writes to file.
@@ -420,10 +509,19 @@ func safeRedirect(r *syntax.Redirect) bool {
 }
 
 // wordValue is w after quote removal. It is not lit when the value depends
-// on expansion (variables, unquoted globs, ~, ...).
+// on expansion (variables, unquoted globs, braces, ~, ...).
 func wordValue(w *syntax.Word) arg {
 	var b strings.Builder
-	lit := true
+	a := arg{lit: true, raw: pathText(w)}
+	// Braces stay in val as written, so the built-in lists still see the
+	// flags in rm -{r,f}. SplitBraces changes the word it is given.
+	if braces := *w; syntax.SplitBraces(&braces) {
+		a.lit, a.lead, a.split = false, true, true
+	}
+	expands := func() {
+		a.lead = a.lead || a.lit && b.Len() == 0
+		a.lit = false
+	}
 	var parts func([]syntax.WordPart, bool)
 	parts = func(ps []syntax.WordPart, quoted bool) {
 		for _, part := range ps {
@@ -431,29 +529,40 @@ func wordValue(w *syntax.Word) arg {
 			case *syntax.Lit:
 				v := part.Value
 				if !quoted {
-					if isGlob(v) || strings.HasPrefix(v, "~") {
-						lit = false
+					if isGlob(v) {
+						expands()
+						a.split = true
+					} else if strings.HasPrefix(v, "~") {
+						expands()
 					}
 					v = unescape(v)
 				}
 				b.WriteString(v)
 			case *syntax.SglQuoted:
 				if part.Dollar {
-					lit = false
+					expands()
 				}
 				b.WriteString(part.Value)
 			case *syntax.DblQuoted:
 				if part.Dollar {
-					lit = false
+					expands()
 				}
 				parts(part.Parts, true)
 			default:
-				lit = false
+				expands()
+				if p, ok := part.(*syntax.ParamExp); ok {
+					// "$@" and "${a[@]}" split even in quotes.
+					many := p.Index != nil || p.Param != nil && p.Param.Value == "@"
+					a.split = a.split || many || !quoted && !numericParam(p)
+				} else if !quoted {
+					a.split = true
+				}
 			}
 		}
 	}
 	parts(w.Parts, false)
-	return arg{val: b.String(), lit: lit, raw: pathText(w)}
+	a.val = b.String()
+	return a
 }
 
 // isGlob reports whether an unquoted literal is a pathname pattern.

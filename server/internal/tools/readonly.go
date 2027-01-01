@@ -11,10 +11,10 @@ import (
 // long as the check passes (no find -delete, no sort -o, ...).
 var readOnlyPrograms = map[string]func([]arg) bool{
 	"cd": anyArgs, "pwd": anyArgs, "ls": anyArgs, "cat": anyArgs, "head": anyArgs, "tail": anyArgs,
-	"wc": anyArgs, "grep": anyArgs, "egrep": anyArgs, "fgrep": anyArgs, "echo": anyArgs, "printf": anyArgs,
+	"wc": anyArgs, "grep": anyArgs, "egrep": anyArgs, "fgrep": anyArgs, "echo": anyArgs, "printf": printfArgs,
 	"stat": anyArgs, "du": anyArgs, "df": anyArgs, "which": anyArgs, "type": anyArgs, "whoami": anyArgs,
 	"uname": anyArgs, "basename": anyArgs, "dirname": anyArgs, "realpath": anyArgs, "readlink": anyArgs,
-	"true": anyArgs, "false": anyArgs, "test": anyArgs, "[": anyArgs, "diff": anyArgs, "cmp": anyArgs,
+	"true": anyArgs, "false": anyArgs, "test": testArgs, "[": testArgs, "diff": anyArgs, "cmp": anyArgs,
 	"comm": anyArgs, "cut": anyArgs, "tr": anyArgs, "nl": anyArgs, "column": anyArgs, "paste": anyArgs,
 	"fold": anyArgs, "rev": anyArgs, "seq": anyArgs, "sleep": anyArgs, "jq": anyArgs, "ps": anyArgs,
 	"continue": anyArgs, "break": anyArgs,
@@ -74,6 +74,51 @@ func hasFlag(args []arg, flags ...string) bool {
 // containing c.
 func shortCluster(a arg, c byte) bool {
 	return len(a.val) > 1 && a.val[0] == '-' && a.val[1] != '-' && strings.IndexByte(a.val[1:], c) >= 0
+}
+
+// printfArgs refuses bash's printf -v, which assigns to a variable and runs
+// any $(...) in its subscript.
+func printfArgs(args []arg) bool {
+	if len(args) == 0 {
+		return true
+	}
+	a := args[0]
+	if a.lit {
+		return !strings.HasPrefix(a.val, "-v")
+	}
+	return !a.lead && !strings.HasPrefix(a.val, "-")
+}
+
+// testArgs refuses bash's test -v and -R on anything but a plain name,
+// because they run any $(...) in a subscript, and arguments that could turn
+// out to be one of those operators.
+func testArgs(args []arg) bool {
+	for i, a := range args {
+		if a.split {
+			return false
+		}
+		if i == len(args)-1 {
+			break
+		}
+		next := args[i+1]
+		switch {
+		case a.lit && (a.val == "-v" || a.val == "-R"):
+			if !next.lit || next.val != "]" && !shellName.MatchString(next.val) {
+				return false
+			}
+		case !a.lit && (!next.lit || !slices.Contains(testOperators, next.val)):
+			return false
+		}
+	}
+	return true
+}
+
+var shellName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// testOperators are what can follow an operand of test.
+var testOperators = []string{
+	"]", ")", "-a", "-o", "=", "==", "!=", "<", ">",
+	"-eq", "-ne", "-lt", "-le", "-gt", "-ge", "-nt", "-ot", "-ef",
 }
 
 // sortArgs refuses -o/--output, which writes the result to a file.

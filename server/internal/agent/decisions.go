@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	flitv1 "github.com/iggy/flit/server/gen/flit/v1"
@@ -79,17 +78,14 @@ func DecisionInput(project, dir, command string, background bool) (input string,
 	}
 	cmd = tools.RedactSecrets(cmd)
 	home, _ := os.UserHomeDir()
-	shell, runs := "sh -c", "in the foreground"
-	if runtime.GOOS == "windows" {
-		shell = "cmd /C"
-	}
+	runs := "in the foreground"
 	if background {
 		runs = "as a background job"
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Project directory: %s\n", tildePath(home, project))
 	fmt.Fprintf(&b, "Working directory: %s\n", workdirText(home, project, dir))
-	fmt.Fprintf(&b, "Shell: %s\n", shell)
+	fmt.Fprintf(&b, "Shell: %s\n", tools.ShellName())
 	fmt.Fprintf(&b, "Runs: %s\n", runs)
 	fmt.Fprintf(&b, "Command:\n%s", cmd)
 	return b.String(), true

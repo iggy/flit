@@ -424,7 +424,7 @@ func WithJobs(set []Tool) []Tool {
 	out := make([]Tool, 0, len(set)+1)
 	for _, t := range set {
 		if t.Name == shellTool.Name {
-			t.Description = "Run a shell command (sh -c on Unix, cmd /C on Windows) and return its combined stdout and stderr " +
+			t.Description = "Run a shell command (" + shellUsage() + ") and return its combined stdout and stderr " +
 				"and exit code. Some commands need the user's approval first. Long output is cut to its start and end. " +
 				"A command that runs long moves to the background as a job; you get its id, and a notice when it ends."
 			t.Schema = shellJobSchema
