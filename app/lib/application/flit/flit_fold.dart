@@ -1174,6 +1174,7 @@ FlitFoldState _apply(FlitFoldState state, FlitEvent event) {
         ChatMessage(
           role: MessageRole.system,
           text: '**Long turn:** ${longTurnText(event)}',
+          warning: true,
           timestamp: event.time,
         ),
       ],

@@ -7,6 +7,7 @@ import 'package:flit/domain/models/chat_message.dart';
 import 'package:flit/domain/models/subagent.dart';
 import 'package:flit/domain/models/tool_call.dart';
 import 'package:flit/presentation/chat/collapse_footer.dart';
+import 'package:flit/presentation/chat/speed_caption.dart';
 import 'package:flit/presentation/chat/tool_call_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -70,6 +71,11 @@ class _SubagentCardState extends State<SubagentCard> {
     // The first message is the task, shown on its own.
     final transcript = a.transcript.skip(1).toList();
     final report = a.report.isNotEmpty ? a.report : null;
+    // The reply that is the report shows its speed under the report.
+    final reportSpeed =
+        transcript.isNotEmpty && _isReport(transcript.last, report)
+        ? transcript.last.usage?.speed
+        : null;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -158,6 +164,8 @@ class _SubagentCardState extends State<SubagentCard> {
                     Text('Report', style: theme.textTheme.labelSmall),
                     const SizedBox(height: 4),
                     MarkdownBody(data: report, selectable: true),
+                    if (reportSpeed != null && reportSpeed.hasSpeed)
+                      SpeedCaption(speed: reportSpeed),
                   ],
                   if (needsCollapseFooter(report ?? '') ||
                       transcript.length > 4) ...<Widget>[
@@ -176,13 +184,15 @@ class _SubagentCardState extends State<SubagentCard> {
   }
 
   /// One message of the subagent's conversation: what it said along the
-  /// way (not the report, shown below) and its tool calls; notes it was
-  /// sent (the step limit) in italics.
+  /// way (not the report, shown below), its tool calls and how fast the
+  /// model was; notes it was sent (the step limit) in italics.
   List<Widget> _entry(BuildContext context, ChatMessage m, String? report) {
     final theme = Theme.of(context);
     final text = m.text.trim();
+    final isReport = _isReport(m, report);
+    final speed = m.usage?.speed;
     return <Widget>[
-      if (text.isNotEmpty && !(report != null && text == report.trim()))
+      if (text.isNotEmpty && !isReport)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
@@ -195,6 +205,11 @@ class _SubagentCardState extends State<SubagentCard> {
           ),
         ),
       for (final t in m.toolCalls) ToolCallCard(tool: t),
+      if (!isReport && speed != null && speed.hasSpeed)
+        SpeedCaption(speed: speed),
     ];
   }
+
+  static bool _isReport(ChatMessage m, String? report) =>
+      report != null && m.toolCalls.isEmpty && m.text.trim() == report.trim();
 }

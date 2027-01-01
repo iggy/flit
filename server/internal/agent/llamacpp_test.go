@@ -105,6 +105,21 @@ func TestCachedTokens(t *testing.T) {
 	}
 }
 
+// A subagent's calls report cache hits and speed like the agent's.
+func TestSubagentCachedTokens(t *testing.T) {
+	h := llamaHarness(t, 1)
+	sess := h.create()
+	h.llm.Push(
+		agentCall("ag1", `{"kind":"explore","task":"look"}`),
+		llmtest.Response{Chunks: append(llmtest.Text("found it"), llmtest.Timings(100, 20))},
+	)
+	evs := turn(t, h, sess.ID, "hi", llmtest.Response{Chunks: llmtest.Text("ok")})
+	u, _ := find(subagentEvents(evs), (*flitv1.Event).GetUsage, notNil)
+	if u == nil || u.CachedTokens != 30 || u.GenerationTokensPerSecond <= 0 || u.TimingSource != "llama.cpp" {
+		t.Fatalf("subagent usage %v", u)
+	}
+}
+
 // Each turn's cache is saved when it ends and restored before the
 // session's next turn, into the slot the call is pinned to.
 func TestPromptCacheSaveAndRestore(t *testing.T) {

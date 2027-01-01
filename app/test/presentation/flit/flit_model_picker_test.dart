@@ -3,6 +3,7 @@ import 'package:flit/domain/models/flit_session.dart';
 import 'package:flit/domain/repositories/flit_repository.dart';
 import 'package:flit/presentation/flit/flit_model_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -109,6 +110,60 @@ void main() {
       'm5',
       'm4',
     ]);
+  });
+
+  testWidgets('copies the bare model ID and says so', (tester) async {
+    tester.view.physicalSize = const Size(400, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final repo = _Repo()
+      ..models = const <FlitModel>[
+        FlitModel(provider: 'or', id: 'big/model-1', displayName: 'Model One'),
+      ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [flitRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showFlitModelPicker(
+                context,
+                provider: '',
+                model: '',
+                effort: '',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final button = find.byKey(flitCopyModelKey(repo.models.single));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(copied, 'big/model-1');
+    expect(
+      find.descendant(of: button, matching: find.byIcon(Icons.check)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('star, unload and load from the picker', (tester) async {

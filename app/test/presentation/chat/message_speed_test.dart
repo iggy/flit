@@ -1,6 +1,7 @@
 import 'package:flit/domain/models/chat_message.dart';
 import 'package:flit/domain/models/usage.dart';
 import 'package:flit/presentation/chat/message_bubble.dart';
+import 'package:flit/presentation/chat/speed_caption.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

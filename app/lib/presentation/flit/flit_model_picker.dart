@@ -8,6 +8,7 @@ import 'package:flit/domain/models/flit_session.dart';
 import 'package:flit/presentation/flit/flit_rating.dart';
 import 'package:flit/presentation/flit/flit_widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// What the user picked. [effort] '' means the model's default.
@@ -16,7 +17,8 @@ typedef FlitModelChoice = ({String provider, String model, String effort});
 /// How many recently used models the picker lists.
 const int flitRecentModels = 5;
 
-/// The star and load/unload buttons of a model row.
+/// The copy, star and load/unload buttons of a model row.
+Key flitCopyModelKey(FlitModel m) => Key('flit_copy_${m.provider}/${m.id}');
 Key flitStarKey(FlitModel m) => Key('flit_star_${m.provider}/${m.id}');
 Key flitLoadKey(FlitModel m) => Key('flit_load_${m.provider}/${m.id}');
 
@@ -103,12 +105,29 @@ class _PickerState extends ConsumerState<_Picker> {
   bool _refreshing = false;
   bool? _rated;
 
+  /// The model whose ID was copied last; its button shows a check (the
+  /// sheet covers snack bars).
+  FlitModel? _copied;
+
   /// Models being loaded or unloaded ("provider/id").
   final Set<String> _loading = <String>{};
 
   void _snack(String text) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  /// Copies the bare model ID, as `model:` in role, cron and webhook files
+  /// takes it (the provider is its own key there).
+  Future<void> _copyId(FlitModel m) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: m.id));
+      if (mounted) {
+        setState(() => _copied = m);
+      }
+    } on PlatformException catch (error) {
+      _snack('Could not copy: ${error.message ?? error.code}');
     }
   }
 
@@ -189,6 +208,12 @@ class _PickerState extends ConsumerState<_Picker> {
                     onPressed: () => _setLoaded(m, load: !up),
                     icon: Icon(up ? Icons.eject : Icons.play_arrow_outlined),
                   ),
+          IconButton(
+            key: flitCopyModelKey(m),
+            tooltip: _copied == m ? 'Copied' : 'Copy model ID',
+            onPressed: () => _copyId(m),
+            icon: Icon(_copied == m ? Icons.check : Icons.copy, size: 20),
+          ),
           IconButton(
             key: flitStarKey(m),
             tooltip: m.favorite ? 'Remove from favorites' : 'Add to favorites',
