@@ -263,7 +263,7 @@ provider. Validation (unknown keys stay errors):
   headers, `user:pass@` in URLs, values of `*_KEY`, `*_TOKEN`, `*_SECRET`
   and `*PASSWORD*` assignments and flags. None of that helps the judgment.
 - working dir (relative), and project dir with the home prefix shown as `~`.
-- whether it runs as a background job, and the shell (`sh -c`, or `cmd /C`
+- whether it runs as a background job, and the shell (`bash -c`, `sh -c`, or `cmd /C`
   on Windows).
 
 A command longer than a cap (say 4 KB, normalized) isn't sent: straight to

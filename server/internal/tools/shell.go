@@ -19,7 +19,7 @@ const shellKeep = 1 << 20
 
 var shellTool = Tool{
 	Name: "shell",
-	Description: "Run a shell command (sh -c on Unix, cmd /C on Windows) and return its combined stdout and stderr " +
+	Description: "Run a shell command (" + shellUsage() + ") and return its combined stdout and stderr " +
 		"and exit code. The command starts in the working directory (or workdir), in a new shell each call, so a cd " +
 		"doesn't carry over to the next one; don't start commands with cd into the working directory. " +
 		"Some commands need the user's approval first. Long output is cut to its start and end.",
@@ -114,7 +114,7 @@ type shellArgs struct {
 // matches), and refuses the rest without asking anyone.
 var readOnlyShellTool = Tool{
 	Name: "shell",
-	Description: "Run a read-only shell command (ls, cat, head, grep, rg, find, git log/show/diff, ...) and return its output " +
+	Description: "Run a read-only shell command with " + shellUsage() + " (ls, cat, head, grep, rg, find, git log/show/diff, ...) and return its output " +
 		"and exit code. Commands that could change anything are refused.",
 	Schema: shellSchema,
 	Run: func(ctx context.Context, env *Env, raw json.RawMessage) Result {

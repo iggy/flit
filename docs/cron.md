@@ -93,7 +93,8 @@ Times are the server's local time unless `timezone` (an IANA name) is set.
 ## Prechecks: skip a run without starting the model
 
 `precheck` is a shell command flit runs before each scheduled or catch-up
-run, in the run's working directory (`/bin/sh -c`, or `cmd /C` on
+run, in the run's working directory (with the same shell as the
+agent's commands: `bash -c` if there is a bash, else `/bin/sh -c`; `cmd /C` on
 Windows). Exit 0 and the run goes ahead. Any other exit, a timeout
 (`precheck_timeout`, default 1m) or a command that can't start skips that
 slot: no session, no model, no notification. Use it for jobs that usually

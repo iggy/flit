@@ -1,7 +1,9 @@
 # Shell commands: when flit asks
 
-The agent's `shell` tool runs commands with `sh -c` (`cmd /C` on Windows);
-long ones can run in the background (see [Background jobs](#background-jobs)).
+The agent's `shell` tool runs commands with `bash -c` when `bash` is on the
+server's `PATH`, else `/bin/sh -c` (`cmd /C` on Windows). flit looks for bash
+once, so restart it after installing bash. Long commands can run in the
+background (see [Background jobs](#background-jobs)).
 Before each command, flit decides whether to run it, ask you, or refuse.
 These rules exist to cut down on prompts; they are **not a sandbox**.
 
@@ -21,8 +23,11 @@ three parts. Then, in order:
    by default): redirecting output to a file (`>`, `>>`, `&>`), `$(...)`
    and backticks, process substitution, function definitions, and setting
    variables like `PATH`, `LD_PRELOAD` or `GIT_*` in front of a command.
-   Redirects that only read or discard are fine: `< file`, here-documents,
-   `2>&1`, `>&2`, `> /dev/null`.
+   So does bash arithmetic on anything but numbers (`$((x))`, `${a[i]}`,
+   `[[ $x -eq 0 ]]`) as well as `${!x}` and `${x@...}`, because bash runs
+   any `$(...)` hidden in the value.
+   Redirects that only read or discard are fine: `< file` (spelled out,
+   and not `/dev/tcp`), here-documents, `2>&1`, `>&2`, `> /dev/null`.
 4. **Every part allowed** means the command runs without asking. A part is
    allowed when it matches a `shell.allow` pattern, is on the built-in
    read-only list, or matches a pattern you allowed for the session. `cd` is
@@ -41,15 +46,17 @@ part as written, e.g. `go test*` or `npm run *`.
 With `shell.read_only: true` (the default), these run without asking:
 
 - `cd`, `pwd`, `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `egrep`, `fgrep`,
-  `echo`, `printf`, `stat`, `du`, `df`, `which`, `type`, `whoami`, `uname`,
-  `basename`, `dirname`, `realpath`, `readlink`, `true`, `false`, `test`,
-  `[`, `diff`, `cmp`, `comm`, `cut`, `tr`, `nl`, `column`, `paste`, `fold`,
+  `echo`, `stat`, `du`, `df`, `which`, `type`, `whoami`, `uname`,
+  `basename`, `dirname`, `realpath`, `readlink`, `true`, `false`,
+  `diff`, `cmp`, `comm`, `cut`, `tr`, `nl`, `column`, `paste`, `fold`,
   `rev`, `seq`, `sleep`, `jq`, `ps`, `md5sum`, `sha1sum`, `sha256sum`,
   `sha512sum`, `continue`, `break`.
 - With argument checks: `find` (no `-exec`, `-execdir`, `-ok`, `-delete`,
   `-fprint*`, `-fls`), `rg` (no `--pre`), `sort` (no `-o`), `uniq` (no
   output file), `tree` (no `-o`), `file` (no `-C`), `date` (no `-s`),
-  `sed` (only `sed -n 1,80p file`-style line printing), `command -v`.
+  `sed` (only `sed -n 1,80p file`-style line printing), `command -v`,
+  `printf` (no `-v`), `test` and `[` (`-v` only with a plain name, and
+  variables quoted).
 - `git` with a read-only subcommand: `status`, `log`, `show`, `diff`,
   `grep`, `blame`, `rev-parse`, `ls-files`, `ls-tree`, `cat-file`,
   `shortlog`, `describe`, `show-ref`, `merge-base`, `rev-list`,
@@ -59,8 +66,9 @@ With `shell.read_only: true` (the default), these run without asking:
   --get/--list` and `hash-object` without `-w`. `-C dir` and `--no-pager`
   are fine; `-c`, `--output` and `grep -O` are not.
 
-Programs with argument checks need their arguments spelled out: `find
-$DIR -name x` asks, because flit can't know what `$DIR` holds.
+Except for `printf`, `test` and `[`, programs with argument checks need
+their arguments spelled out: `find $DIR -name x` asks, because flit can't know
+what `$DIR` holds. Unquoted braces (`{a,b}`) count as not spelled out.
 
 Turn the list off with `shell.read_only: false` to decide everything with
 your own `allow` patterns.
