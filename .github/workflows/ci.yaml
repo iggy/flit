@@ -137,9 +137,53 @@ jobs:
         if: matrix.target == 'web'
         run: flutter build web --release
 
+      # Saved by CI on main only, so PR copies don't crowd out the repo's 10 GB
+      # of cache space. PRs and release tags can read main's copy.
+      # Each copy is about 2 GB, so the key leaves out pubspec.lock: after a
+      # plugin bump Gradle just downloads what's new.
+      - name: Restore Gradle cache
+        id: gradle-cache
+        if: matrix.target == 'android-apk'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle.kts', 'app/android/**/gradle-wrapper.properties', 'app/.fvmrc') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Builds from main use the release key, so they install over a release
+      # and the other way round. PR builds never see the key: they run code
+      # nobody has reviewed yet (Renovate's dependency bumps included).
+      - name: Load Android signing key
+        if: matrix.target == 'android-apk' && github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; signing with a debug key."
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/flit.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/flit.keystore" >> "$GITHUB_ENV"
+
+      # arm64 only, to keep this quick; releases build every ABI.
       - name: Build Android APK
         if: matrix.target == 'android-apk'
-        run: flutter build apk --release
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Save Gradle cache
+        if: >-
+          matrix.target == 'android-apk' && github.ref == 'refs/heads/main' &&
+          steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Build macOS
         if: matrix.target == 'macos'

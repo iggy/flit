@@ -30,11 +30,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // Set by the Release workflow and by CI on main. Without it, release
+    // builds use the debug key, so `flutter run --release` and PR builds work
+    // without any secrets.
+    val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")
+
+    signingConfigs {
+        if (!releaseKeystore.isNullOrEmpty()) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = "flit"
+                keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

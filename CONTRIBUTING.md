@@ -184,6 +184,30 @@ add them back to the `server` job's `goos` list in `release.yaml`.
 CI creates the GitHub release and attaches the app builds, the server
 binaries, and a SHA-256 checksums file.
 
+### Android signing key
+
+Android only installs an update if it is signed with the same key as the
+installed app, so every release must use one permanent key. The Release
+workflow reads it from two repository secrets and fails if they are missing.
+CI builds from `main` use it too, so you can install one between releases and
+update either way. Pull request builds are signed with a throwaway debug key
+and won't install over those.
+
+To set it up once (`keytool` comes with any JDK, and it asks for a password):
+
+```sh
+keytool -genkeypair -keystore ~/flit-release.keystore -storetype PKCS12 \
+  -alias flit -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=flit"
+base64 -w0 ~/flit-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD    # paste the same password
+```
+
+Back up the keystore file and its password somewhere safe, and never commit
+them. GitHub can't give them back, and without them nobody can update an
+installed app without uninstalling it first.
+
+### Server archives
+
 The server is built for Linux on amd64 and arm64 and packaged as
 `flit-server-<version>-linux-<arch>.tar.gz`, each containing the `flit`
 binary and `LICENSE`. The version is the tag without its leading `v`, and is
