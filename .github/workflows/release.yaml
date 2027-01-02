@@ -7,6 +7,8 @@ name: Release
 #
 # Trigger: push of a tag matching `v*` (e.g. v1.0.0, v1.0.0-rc.1).
 # The tag name (without leading `v`) is used as the release version.
+# Tags with a `-` (v1.0.0-rc.1) publish a prerelease. Push one before every
+# final tag: macOS, iOS and Windows are only built here, not in CI.
 #
 # Notes:
 # - All Flutter commands run in app/ (Flutter project is not at repo root).
@@ -103,7 +105,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.47.5
+          flutter-version-file: app/.fvmrc
           channel: stable
           cache: true
 
@@ -446,12 +448,28 @@ jobs:
           mv "$RUNNER_TEMP/checksums.txt" "flit-${ver}-sha256sums.txt"
           cat "flit-${ver}-sha256sums.txt"
 
+      - name: Find the previous final release
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.name }}
+        run: |
+          # Final release notes should cover everything since the last final
+          # release, not just since the release candidate. Empty lets GitHub
+          # choose (first release, or a rerun of the latest one).
+          prev="$(gh release list --repo "$GITHUB_REPOSITORY" \
+            --exclude-drafts --exclude-pre-releases --limit 1 \
+            --json tagName --jq '.[0].tagName // ""')"
+          if [ "$prev" = "$TAG" ]; then prev=""; fi
+          echo "tag=$prev" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release and upload assets
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.ver.outputs.name }}
           name: ${{ steps.ver.outputs.name }}
           generate_release_notes: true
+          previous_tag: ${{ steps.prev.outputs.tag }}
           draft: false
           prerelease: ${{ contains(steps.ver.outputs.name, '-') }}
           files: release-assets/*
