@@ -152,9 +152,13 @@ completed independently. Before implementing (or extending) any ticket:
 
 ## Release process
 
-Always ship a release candidate first. CI on pull requests only builds the
-app for Linux, web and Android; the macOS, iOS and Windows builds run only
-in the Release workflow, so the candidate is what proves they still work.
+Always ship a release candidate first. The server tests on Alpine and the
+packaging and publishing of the release itself run only in the Release
+workflow, so the candidate is what proves they still work.
+
+Releases carry the app for Linux, web and Android. The macOS, iOS and Windows
+app builds are turned off for now; to bring them back, uncomment them in both
+`release.yaml` and `ci.yaml`.
 
 1. Check that CI is green on `main`, then tag and push a candidate:
 

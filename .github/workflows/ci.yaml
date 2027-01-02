@@ -74,7 +74,7 @@ jobs:
             runner: ubuntu-latest
           # macOS, iOS and Windows builds are off for now (slow, costly
           # runners). Uncomment to bring them back; their steps below are
-          # still in place. release.yaml still builds them.
+          # still in place. They are off in release.yaml too.
           # - target: macos
           #   runner: macos-latest
           # - target: ios

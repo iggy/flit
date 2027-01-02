@@ -1,14 +1,14 @@
 name: Release
 
-# Builds every platform target on a version tag (e.g. `v1.2.3`), packages
-# each into a distributable artifact, and uploads them to a GitHub Release
-# attached to the tag. The build matrix mirrors CI so the same targets stay
-# in sync.
+# On a version tag (e.g. `v1.2.3`), tests the server, builds every enabled
+# target, packages each into a distributable artifact, and uploads them to a
+# GitHub Release attached to the tag. The app build matrix mirrors CI so the
+# same targets stay in sync.
 #
 # Trigger: push of a tag matching `v*` (e.g. v1.0.0, v1.0.0-rc.1).
 # The tag name (without leading `v`) is used as the release version.
 # Tags with a `-` (v1.0.0-rc.1) publish a prerelease. Push one before every
-# final tag: macOS, iOS and Windows are only built here, not in CI.
+# final tag: the Alpine server tests and the publish job only run here.
 #
 # Notes:
 # - All Flutter commands run in app/ (Flutter project is not at repo root).
@@ -53,12 +53,15 @@ jobs:
             runner: ubuntu-latest
           - target: android-apk
             runner: ubuntu-latest
-          - target: macos
-            runner: macos-latest
-          - target: ios
-            runner: macos-latest
-          - target: windows
-            runner: windows-latest
+          # macOS, iOS and Windows builds are off for now: nobody uses them.
+          # Uncomment to bring them back (also in ci.yaml, so breakage shows
+          # up before release day); their steps below are still in place.
+          # - target: macos
+          #   runner: macos-latest
+          # - target: ios
+          #   runner: macos-latest
+          # - target: windows
+          #   runner: windows-latest
 
     steps:
       - name: Checkout repository
@@ -279,6 +282,54 @@ jobs:
           path: app/build/windows/flit-windows-x64.zip
           if-no-files-found: error
 
+  # Server tests on the distros flit is used on. The Server workflow covers
+  # Ubuntu on every change; Alpine (musl, busybox, no bash) only runs here.
+  server-test:
+    name: Server tests - ${{ matrix.distro }}
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: server
+
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ubuntu, alpine]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        if: matrix.distro == 'ubuntu'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Test on Ubuntu
+        if: matrix.distro == 'ubuntu'
+        run: go test -race ./...
+
+      - name: Test on Alpine
+        if: matrix.distro == 'alpine'
+        run: |
+          # Runs as a normal user: root ignores file permissions, which some
+          # tests check. No -race, since that needs cgo.
+          go_version="$(awk '/^go /{print $2}' go.mod)"
+          docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" -w /src/server \
+            "golang:${go_version}-alpine" sh -ec '
+              apk add -q --no-cache git
+              adduser -D tester
+              su tester -c "
+                export PATH=/usr/local/go/bin:\$PATH CGO_ENABLED=0
+                export GOPATH=/home/tester/go
+                go test ./...
+              "
+            '
+
   # The flit server: a static, cgo-free Go binary, cross-compiled on one Linux
   # runner for every OS/arch pair and packaged as
   # `flit-server-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows). The
@@ -387,7 +438,7 @@ jobs:
   release:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
-    needs: [build, server]
+    needs: [build, server-test, server]
 
     steps:
       - name: Checkout repository
