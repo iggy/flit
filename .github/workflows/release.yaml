@@ -19,7 +19,8 @@ name: Release
 #   as `flit-server-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows).
 # - The release also carries a `flit-<version>-sha256sums.txt` covering every
 #   asset.
-# - Code signing / notarization is out of scope; artifacts are unsigned.
+# - The APK is signed with the key in the ANDROID_KEYSTORE_* secrets (see
+#   CONTRIBUTING.md). Other code signing / notarization is out of scope.
 
 on:
   push:
@@ -104,6 +105,21 @@ jobs:
           fi
           sed -i -E "s|^version:[[:space:]].*|version: ${ver}+1|" pubspec.yaml
           grep -E '^version:' pubspec.yaml
+
+      # Before the slow steps, so a missing key fails in seconds.
+      - name: Load Android signing key
+        if: matrix.target == 'android-apk'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Android signing secrets are not set. See 'Android signing key' in CONTRIBUTING.md."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/flit.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/flit.keystore" \
+            -storepass:env KEYSTORE_PASSWORD -alias flit
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -216,9 +232,36 @@ jobs:
       # ---------------------------------------------------------------------
       # Android -> APK
       # ---------------------------------------------------------------------
+      # Saved by CI on main only, so PR copies don't crowd out the repo's 10 GB
+      # of cache space. PRs and release tags can read main's copy.
+      - name: Restore Gradle cache
+        id: gradle-cache
+        if: matrix.target == 'android-apk'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle.kts', 'app/android/**/gradle-wrapper.properties', 'app/android/gradle.properties', 'app/pubspec.lock', 'app/.fvmrc') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Build Android APK
         if: matrix.target == 'android-apk'
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/flit.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: flutter build apk --release
+
+      - name: Check the APK is signed with the release key
+        if: matrix.target == 'android-apk'
+        run: |
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
+          certs="$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk)"
+          echo "$certs"
+          if grep -q 'CN=Android Debug' <<<"$certs"; then
+            echo "::error::The APK is signed with a debug key."
+            exit 1
+          fi
 
       - name: Upload Android APK artifact
         if: matrix.target == 'android-apk'

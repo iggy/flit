@@ -137,9 +137,34 @@ jobs:
         if: matrix.target == 'web'
         run: flutter build web --release
 
+      # Saved by CI on main only, so PR copies don't crowd out the repo's 10 GB
+      # of cache space. PRs and release tags can read main's copy.
+      - name: Restore Gradle cache
+        id: gradle-cache
+        if: matrix.target == 'android-apk'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle.kts', 'app/android/**/gradle-wrapper.properties', 'app/android/gradle.properties', 'app/pubspec.lock', 'app/.fvmrc') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # arm64 only, to keep this quick; releases build every ABI.
       - name: Build Android APK
         if: matrix.target == 'android-apk'
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Save Gradle cache
+        if: >-
+          matrix.target == 'android-apk' && github.ref == 'refs/heads/main' &&
+          steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Build macOS
         if: matrix.target == 'macos'
