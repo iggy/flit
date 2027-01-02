@@ -139,6 +139,8 @@ jobs:
 
       # Saved by CI on main only, so PR copies don't crowd out the repo's 10 GB
       # of cache space. PRs and release tags can read main's copy.
+      # Each copy is about 2 GB, so the key leaves out pubspec.lock: after a
+      # plugin bump Gradle just downloads what's new.
       - name: Restore Gradle cache
         id: gradle-cache
         if: matrix.target == 'android-apk'
@@ -147,7 +149,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle.kts', 'app/android/**/gradle-wrapper.properties', 'app/android/gradle.properties', 'app/pubspec.lock', 'app/.fvmrc') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle.kts', 'app/android/**/gradle-wrapper.properties', 'app/.fvmrc') }}
           restore-keys: gradle-${{ runner.os }}-
 
       # arm64 only, to keep this quick; releases build every ABI.
