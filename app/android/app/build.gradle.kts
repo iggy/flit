@@ -30,8 +30,9 @@ android {
         versionName = flutter.versionName
     }
 
-    // Set by the Release workflow. Without it, release builds use the debug
-    // key, so `flutter run --release` and CI work without any secrets.
+    // Set by the Release workflow and by CI on main. Without it, release
+    // builds use the debug key, so `flutter run --release` and PR builds work
+    // without any secrets.
     val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")
 
     signingConfigs {

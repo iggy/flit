@@ -189,6 +189,10 @@ binaries, and a SHA-256 checksums file.
 Android only installs an update if it is signed with the same key as the
 installed app, so every release must use one permanent key. The Release
 workflow reads it from two repository secrets and fails if they are missing.
+CI builds from `main` use it too, so you can install one between releases and
+update either way. Pull request builds are signed with a throwaway debug key
+and won't install over those.
+
 To set it up once (`keytool` comes with any JDK, and it asks for a password):
 
 ```sh
