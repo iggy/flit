@@ -72,19 +72,20 @@ jobs:
             runner: ubuntu-latest
           - target: android-apk
             runner: ubuntu-latest
-          # macOS, iOS and Windows builds are off for now (slow, costly
-          # runners). Uncomment to bring them back; their steps below are
-          # still in place. release.yaml still builds them.
-          # - target: macos
-          #   runner: macos-latest
-          # - target: ios
-          #   runner: macos-latest
-          # - target: windows
-          #   runner: windows-latest
+          - target: macos
+            runner: macos-latest
+          - target: ios
+            runner: macos-latest
+          - target: windows
+            runner: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Stamp RC version (temporary)
+        shell: bash
+        run: sed -i -E "s|^version:[[:space:]].*|version: 0.0.6-rc.1+1|" pubspec.yaml
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -143,7 +144,7 @@ jobs:
 
       - name: Build macOS
         if: matrix.target == 'macos'
-        run: flutter build macos --release
+        run: ./packaging/macos_dmg.sh
 
       - name: Build iOS (no codesign)
         if: matrix.target == 'ios'
@@ -151,7 +152,8 @@ jobs:
 
       - name: Build Windows
         if: matrix.target == 'windows'
-        run: flutter build windows --release
+        shell: pwsh
+        run: powershell -File packaging/windows_msi.ps1
 
       - name: Upload Linux artifact
         if: matrix.target == 'linux'
