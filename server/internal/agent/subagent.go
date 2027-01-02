@@ -286,6 +286,7 @@ func (r *subagentRun) call(ctx context.Context, cfg config.Config, info store.Se
 	var text, reasoning strings.Builder
 	var appendErr error
 	var res *llm.Result
+	var trace *llm.Trace
 	var err error
 	for attempt := int32(1); ; attempt++ {
 		if err := r.append(&flitv1.Event{Payload: &flitv1.Event_ModelCallStarted{ModelCallStarted: &flitv1.ModelCallStarted{
@@ -295,7 +296,6 @@ func (r *subagentRun) call(ctx context.Context, cfg config.Config, info store.Se
 		}}}); err != nil {
 			return nil, logErr(err)
 		}
-		var trace *llm.Trace
 		prov, _ := cfg.Provider(task.Provider)
 		llama, router := r.s.m.isLlamaCpp(task.Provider)
 		live := &liveCall{msgID: msgID, provider: prov, model: task.Model, router: router, llama: llama}
@@ -348,15 +348,8 @@ func (r *subagentRun) call(ctx context.Context, cfg config.Config, info store.Se
 	if err := r.append(messageDoneEvent(msgID, res.Text, res.Reasoning, res.FinishReason)); err != nil {
 		return nil, logErr(err)
 	}
-	if res.Usage != nil {
-		if err := r.append(&flitv1.Event{Payload: &flitv1.Event_Usage{Usage: &flitv1.Usage{
-			MessageId: msgID, ContextLength: r.s.m.contextLength(task.Provider, task.Model),
-			InputTokens: res.Usage.PromptTokens, OutputTokens: res.Usage.CompletionTokens, TotalTokens: res.Usage.TotalTokens,
-			TimeToFirstTokenMs:        res.Metrics.TimeToFirstToken.Milliseconds(),
-			PromptTokensPerSecond:     res.Metrics.PromptPerSecond,
-			GenerationTokensPerSecond: res.Metrics.GenerationPerSecond,
-			TimingSource:              res.Metrics.Source,
-		}}}); err != nil {
+	if u := usageEvent(msgID, r.s.m.contextLength(task.Provider, task.Model), res, trace); u != nil {
+		if err := r.append(u); err != nil {
 			return nil, logErr(err)
 		}
 	}

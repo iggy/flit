@@ -31,6 +31,7 @@ void main() {
     final turn = s.messages.first;
     expect(turn.role, MessageRole.system);
     expect(turn.terminalStatus, MessageTerminalStatus.none);
+    expect(turn.warning, isTrue);
     expect(turn.text, contains('The agent has made 50 model calls'));
     expect(
       s.messages.last.text,

@@ -36,6 +36,7 @@ final class ChatMessage {
     this.terminalStatus = MessageTerminalStatus.none,
     this.usage,
     this.timestamp,
+    this.warning = false,
   });
 
   /// Who authored the message.
@@ -80,6 +81,10 @@ final class ChatMessage {
   /// Client-side timestamp (display only; not a wire field).
   final DateTime? timestamp;
 
+  /// A note that wants the user's attention without being an error (a turn
+  /// running long); shown in a warning color.
+  final bool warning;
+
   /// The event fold mutates via copy (ticket P1-01).
   ChatMessage copyWith({
     MessageRole? role,
@@ -92,6 +97,7 @@ final class ChatMessage {
     MessageTerminalStatus? terminalStatus,
     Usage? usage,
     DateTime? timestamp,
+    bool? warning,
   }) {
     return ChatMessage(
       role: role ?? this.role,
@@ -104,6 +110,7 @@ final class ChatMessage {
       terminalStatus: terminalStatus ?? this.terminalStatus,
       usage: usage ?? this.usage,
       timestamp: timestamp ?? this.timestamp,
+      warning: warning ?? this.warning,
     );
   }
 
@@ -119,7 +126,8 @@ final class ChatMessage {
         deepListEquals(other.toolCalls, toolCalls) &&
         other.terminalStatus == terminalStatus &&
         other.usage == usage &&
-        other.timestamp == timestamp;
+        other.timestamp == timestamp &&
+        other.warning == warning;
   }
 
   @override
@@ -134,6 +142,7 @@ final class ChatMessage {
     terminalStatus,
     usage,
     timestamp,
+    warning,
   );
 
   @override
@@ -142,6 +151,6 @@ final class ChatMessage {
         'rendered: $rendered, reasoning: $reasoning, '
         'reasoningStreaming: $reasoningStreaming, streaming: $streaming, '
         'toolCalls: $toolCalls, terminalStatus: ${terminalStatus.name}, '
-        'usage: $usage, timestamp: $timestamp)';
+        'usage: $usage, timestamp: $timestamp, warning: $warning)';
   }
 }

@@ -297,22 +297,8 @@ func (s *session) loop(ctx context.Context, turnID string) (end, error) {
 		if err := s.messageDone(msgID, res.Text, res.Reasoning, res.FinishReason); err != nil {
 			return end{}, err
 		}
-		if res.Usage != nil || res.Metrics.Source != "" {
-			u := &flitv1.Usage{
-				MessageId:                 msgID,
-				ContextLength:             s.m.contextLength(info.Provider, info.Model),
-				TimeToFirstTokenMs:        res.Metrics.TimeToFirstToken.Milliseconds(),
-				PromptTokensPerSecond:     res.Metrics.PromptPerSecond,
-				GenerationTokensPerSecond: res.Metrics.GenerationPerSecond,
-				TimingSource:              res.Metrics.Source,
-			}
-			if lastTrace != nil && lastTrace.Timings != nil {
-				u.CachedTokens = lastTrace.Timings.CacheN
-			}
-			if res.Usage != nil {
-				u.InputTokens, u.OutputTokens, u.TotalTokens = res.Usage.PromptTokens, res.Usage.CompletionTokens, res.Usage.TotalTokens
-			}
-			if _, err := s.append(&flitv1.Event{Payload: &flitv1.Event_Usage{Usage: u}}); err != nil {
+		if u := usageEvent(msgID, s.m.contextLength(info.Provider, info.Model), res, lastTrace); u != nil {
+			if _, err := s.append(u); err != nil {
 				return end{}, err
 			}
 		}
@@ -817,4 +803,27 @@ func requestParams(req llm.Request) json.RawMessage {
 	}
 	b, _ := json.Marshal(p)
 	return b
+}
+
+// usageEvent is the token use and speed of the model call that wrote msgID
+// (the agent's or a subagent's), or nil if neither is known.
+func usageEvent(msgID string, contextLength int64, res *llm.Result, trace *llm.Trace) *flitv1.Event {
+	if res.Usage == nil && res.Metrics.Source == "" {
+		return nil
+	}
+	u := &flitv1.Usage{
+		MessageId:                 msgID,
+		ContextLength:             contextLength,
+		TimeToFirstTokenMs:        res.Metrics.TimeToFirstToken.Milliseconds(),
+		PromptTokensPerSecond:     res.Metrics.PromptPerSecond,
+		GenerationTokensPerSecond: res.Metrics.GenerationPerSecond,
+		TimingSource:              res.Metrics.Source,
+	}
+	if trace != nil && trace.Timings != nil {
+		u.CachedTokens = trace.Timings.CacheN
+	}
+	if res.Usage != nil {
+		u.InputTokens, u.OutputTokens, u.TotalTokens = res.Usage.PromptTokens, res.Usage.CompletionTokens, res.Usage.TotalTokens
+	}
+	return &flitv1.Event{Payload: &flitv1.Event_Usage{Usage: u}}
 }
