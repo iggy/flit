@@ -94,8 +94,10 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}/lib")
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
+# OPTIONAL: distro-packaged Flutter (e.g. Alpine) provides the ICU data and the
+# Flutter library system-wide, so there is nothing to bundle.
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
-  COMPONENT Runtime)
+  COMPONENT Runtime OPTIONAL)
 
 # App icons, used by the runner to set the window/taskbar icon at runtime and by
 # the packaging scripts to populate the desktop entry's hicolor theme.
@@ -103,7 +105,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runner/resources"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-  COMPONENT Runtime)
+  COMPONENT Runtime OPTIONAL)
 
 foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
   install(FILES "${bundled_library}"
