@@ -158,7 +158,8 @@ workflow, so the candidate is what proves they still work.
 
 Releases carry the app for Linux, web and Android. The macOS, iOS and Windows
 app builds are turned off for now; to bring them back, uncomment them in both
-`release.yaml` and `ci.yaml`.
+`release.yaml` and `ci.yaml`. The macOS and Windows server builds are off too;
+add them back to the `server` job's `goos` list in `release.yaml`.
 
 1. Check that CI is green on `main`, then tag and push a candidate:
 
@@ -183,10 +184,10 @@ app builds are turned off for now; to bring them back, uncomment them in both
 CI creates the GitHub release and attaches the app builds, the server
 binaries, and a SHA-256 checksums file.
 
-The server is built for Linux, macOS and Windows on amd64 and arm64 and
-packaged as `flit-server-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows),
-each containing the `flit` binary and `LICENSE`. The version is the tag
-without its leading `v`, and is stamped into the binary (`flit version`).
+The server is built for Linux on amd64 and arm64 and packaged as
+`flit-server-<version>-linux-<arch>.tar.gz`, each containing the `flit`
+binary and `LICENSE`. The version is the tag without its leading `v`, and is
+stamped into the binary (`flit version`).
 The Server workflow still builds on every change, but only the Release
 workflow's archives are published. `flit-<version>-sha256sums.txt` covers
 every asset on the release.

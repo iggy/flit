@@ -126,9 +126,10 @@ wherever you want to chat.
 
 Download the server archive for your platform from the
 [latest release](https://github.com/iggy/flit/releases/latest)
-(`flit-server-<version>-<os>-<arch>`, for Linux, macOS and Windows on amd64 and
-arm64), unpack it, and put the `flit` binary somewhere on your `PATH`.
-It has no dependencies (no cgo, no runtime). Check it works:
+(`flit-server-<version>-linux-<arch>`, for amd64 and arm64), unpack it, and put
+the `flit` binary somewhere on your `PATH`.
+It has no dependencies (no cgo, no runtime). There are no prebuilt macOS or
+Windows servers for now; build those from source (below). Check it works:
 
 ```sh
 flit version

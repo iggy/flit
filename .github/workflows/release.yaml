@@ -15,8 +15,8 @@ name: Release
 # - Linux produces an AppImage, macOS a DMG, Windows a ZIP, Android the APK,
 #   web a ZIP, iOS a zipped unsigned .app (no codesign in CI).
 # - The `server` job cross-compiles the static Go server (server/) for
-#   linux/darwin/windows on amd64/arm64 and packages each as
-#   `flit-server-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows).
+#   linux on amd64/arm64 (darwin/windows are commented out) and packages each
+#   as `flit-server-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows).
 # - The release also carries a `flit-<version>-sha256sums.txt` covering every
 #   asset.
 # - Code signing / notarization is out of scope; artifacts are unsigned.
@@ -345,7 +345,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        goos: [linux, darwin, windows]
+        # macOS and Windows servers are off for now: nobody uses them and they
+        # aren't tested. Add them back here if someone needs them; the steps
+        # below still handle both.
+        goos: [linux]  # , darwin, windows]
         goarch: [amd64, arm64]
 
     env:
