@@ -17,6 +17,10 @@ cd "$(dirname "$0")/.."
 
 APP_NAME="flit"
 VERSION=$(grep -E '^version:' pubspec.yaml | head -n1 | awk '{print $2}' | cut -d+ -f1)
+# Prereleases: 0.0.6-rc.1 -> 0.0.6~rc.1. RPM rejects "-" in a version, and in
+# both formats "~" sorts before the final release, so rc.1 upgrades to 0.0.6.
+VERSION="${VERSION/-/\~}"
+VERSION="${VERSION//-/.}"
 BUNDLE_DIR="build/linux/x64/release/bundle"
 STAGE="build/linux/pkg-staging"
 OUT_DIR="build/linux"

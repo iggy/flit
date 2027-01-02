@@ -80,8 +80,10 @@ needed). CI fails if generated code is stale.
 
 ### Prerequisites
 
-- **Flutter SDK 3.44.8** (stable channel). The dev machine keeps it at
-  `~/flutter`; add `~/flutter/bin` to your `PATH`. See
+- **Flutter SDK** (stable channel), at the version in
+  [`app/.fvmrc`](app/.fvmrc). CI and releases read the same file, so that is
+  the only place to bump it. The dev machine keeps the SDK at `~/flutter`;
+  add `~/flutter/bin` to your `PATH`. See
   [Phase 0](docs/phases/phase-0-foundation.md) for setup notes.
 - **Linux build deps** (Debian/Ubuntu), needed for the GTK + secure-storage
   native build:
@@ -150,14 +152,42 @@ completed independently. Before implementing (or extending) any ticket:
 
 ## Release process
 
-Create a tag with a description (`git tag --sign`) and then push
-(`git push origin --tags`). CI creates the GitHub release and attaches the
-app builds, the server binaries, and a SHA-256 checksums file.
+Always ship a release candidate first. The server tests on Alpine and the
+packaging and publishing of the release itself run only in the Release
+workflow, so the candidate is what proves they still work.
 
-The server is built for Linux, macOS and Windows on amd64 and arm64 and
-packaged as `flit-server-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows),
-each containing the `flit` binary and `LICENSE`. The version is the tag
-without its leading `v`, and is stamped into the binary (`flit version`).
+Releases carry the app for Linux, web and Android. The macOS, iOS and Windows
+app builds are turned off for now; to bring them back, uncomment them in both
+`release.yaml` and `ci.yaml`. The macOS and Windows server builds are off too;
+add them back to the `server` job's `goos` list in `release.yaml`.
+
+1. Check that CI is green on `main`, then tag and push a candidate:
+
+   ```sh
+   git switch main && git pull
+   git tag --sign v1.2.3-rc.1 -m "v1.2.3-rc.1"
+   git push origin v1.2.3-rc.1
+   ```
+
+2. Wait for the Release workflow to pass (`gh run list --workflow release.yaml`).
+   It publishes a GitHub **prerelease**, which never becomes the "latest"
+   release. Try the builds you care about.
+3. If anything fails, fix it on `main` and repeat with `-rc.2`, and so on.
+   Don't move or reuse a tag that has been pushed.
+4. Tag the **same commit** as the candidate that passed:
+
+   ```sh
+   git tag --sign v1.2.3 -m "v1.2.3" "v1.2.3-rc.1^{commit}"
+   git push origin v1.2.3
+   ```
+
+CI creates the GitHub release and attaches the app builds, the server
+binaries, and a SHA-256 checksums file.
+
+The server is built for Linux on amd64 and arm64 and packaged as
+`flit-server-<version>-linux-<arch>.tar.gz`, each containing the `flit`
+binary and `LICENSE`. The version is the tag without its leading `v`, and is
+stamped into the binary (`flit version`).
 The Server workflow still builds on every change, but only the Release
 workflow's archives are published. `flit-<version>-sha256sums.txt` covers
 every asset on the release.

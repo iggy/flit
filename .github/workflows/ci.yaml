@@ -31,7 +31,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.3
+          flutter-version-file: app/.fvmrc
           channel: stable
           cache: true
 
@@ -74,7 +74,7 @@ jobs:
             runner: ubuntu-latest
           # macOS, iOS and Windows builds are off for now (slow, costly
           # runners). Uncomment to bring them back; their steps below are
-          # still in place. release.yaml still builds them.
+          # still in place. They are off in release.yaml too.
           # - target: macos
           #   runner: macos-latest
           # - target: ios
@@ -89,7 +89,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.3
+          flutter-version-file: app/.fvmrc
           channel: stable
           cache: true
 

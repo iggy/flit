@@ -39,7 +39,8 @@ answer its questions from the couch.
   concurrency limits, "Answer now" to cut thinking short.
 
 **One conversation, every device**
-- Native app for Android, iOS, macOS, Windows and Linux, plus a web build.
+- Native app for Android and Linux, plus a web build. iOS, macOS and Windows
+  build from source.
 - Pair a phone by scanning a QR code. Every device sees the same live
   conversation, and any of them can answer a permission prompt.
 - Everything a session does is logged, so reconnecting never loses anything.
@@ -125,9 +126,10 @@ wherever you want to chat.
 
 Download the server archive for your platform from the
 [latest release](https://github.com/iggy/flit/releases/latest)
-(`flit-server-<version>-<os>-<arch>`, for Linux, macOS and Windows on amd64 and
-arm64), unpack it, and put the `flit` binary somewhere on your `PATH`.
-It has no dependencies (no cgo, no runtime). Check it works:
+(`flit-server-<version>-linux-<arch>`, for amd64 and arm64), unpack it, and put
+the `flit` binary somewhere on your `PATH`.
+It has no dependencies (no cgo, no runtime). There are no prebuilt macOS or
+Windows servers for now; build those from source (below). Check it works:
 
 ```sh
 flit version
@@ -156,11 +158,11 @@ Download from the [latest release](https://github.com/iggy/flit/releases/latest)
 | Platform | File | Notes |
 |---|---|---|
 | Android | `flit-<version>-android.apk` | Sideload. Android blocks plain-HTTP servers by default, so use HTTPS for phones. |
-| iOS | `flit-<version>-ios-unsigned.zip` | Unsigned app bundle. You must sign and install it yourself (e.g. with your own developer account); it isn't on the App Store. |
-| macOS | `flit-<version>-macos.dmg` | Not notarized: right-click → Open the first time. |
-| Windows | `flit-<version>-windows-x64.zip` | Unzip and run. SmartScreen may warn, since the build is unsigned. |
 | Linux | `flit-<version>-linux-x86_64.AppImage`, `flit-<version>-linux.deb`, or `flit-<version>-linux-x64.zip` | AppImage: `chmod +x` and run. |
 | Web | `flit-<version>-web.zip` | Static files for any web host. |
+
+There are no prebuilt iOS, macOS or Windows apps for now. You can build them
+from source (see [CONTRIBUTING.md](CONTRIBUTING.md)) or use the web build.
 
 ## Quick start
 
